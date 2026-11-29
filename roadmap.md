@@ -25,4 +25,3 @@ Goal: callers get ElevenLabs' streaming voice agent (fast, interruptible), and S
 
 ## Ingested 2026-11-13
 - [ ] Needs a better icon.
-- [ ] Landing page should have screenshots, not just Greek god busts.
