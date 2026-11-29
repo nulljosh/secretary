@@ -2,7 +2,7 @@
    title and plays a real call and a real outbound errand; the four stages of each light in turn and a status strip
    prints what is happening. Loose dial keys drift around it at three depths. hero.js moves every layer at its own
    scroll speed and leans the scene away from the pointer. Reduced motion gets a still scene. */
-.hero { position: relative; isolation: isolate; overflow: hidden; min-height: 100svh; display: flex; flex-direction: column; align-items: center;
+.hero { position: relative; isolation: isolate; overflow: hidden; min-height: min(100svh, 880px); display: flex; flex-direction: column; align-items: center;
         padding: clamp(112px, 17vh, 184px) 0 calc(var(--u) * 11); --u: clamp(18px, 2.4vw, 30px); }
 .hero-copy { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; }
 .hero .hero-h1 { font-size: clamp(44px, 6.4vw, 88px); letter-spacing: -.04em; line-height: 1; max-width: 12em; }
