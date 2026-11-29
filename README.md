@@ -6,8 +6,6 @@ A phone number that answers for you.
 
 Call or text **+1 604 262 1424**. Millie, an AI, picks up, says she's an AI, answers questions about Joshua's projects, and takes messages. Joshua gets every text and a one-line summary of every call on his phone.
 
-**[secretary.jaybulb.com →](https://secretary.jaybulb.com)**
-
 ## Features
 
 - **Calls.** A real voice (ElevenLabs), talks until you say bye, never cuts out on a pause.
