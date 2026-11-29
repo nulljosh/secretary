@@ -75,6 +75,12 @@ h1 em, h2 em { font-style: normal; color: var(--accent); }
 .plat-row b { font-weight: 700; font-size: 36px; line-height: 44px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .plat-row p { color: var(--sub); font-size: 15px; line-height: 22px; margin-bottom: var(--sp-3); }
 
+/* The real pages it sends you, as screenshots */
+.shot-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-5); margin-top: var(--sp-7); align-items: start; text-align: left; }
+.shot-row picture, .shot-row img { display: block; width: 100%; height: auto; }
+.shot-row img { border-radius: var(--r-group); border: 1px solid var(--line); box-shadow: 0 24px 64px -24px rgba(0, 0, 0, .3); }
+.shot-row figcaption { margin-top: var(--sp-3); font-size: var(--size-footnote); line-height: 16px; color: var(--sub); text-align: center; }
+
 /* Footer: one line of links, the number spelled in keycaps, one fine line */
 .foot { text-align: center; padding: var(--sp-7) var(--sp-4) var(--sp-5); background: var(--bg); overflow: hidden; border-top: 1px solid var(--line); }
 .foot-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--sp-5); }
@@ -111,6 +117,7 @@ h1 em, h2 em { font-style: normal; color: var(--accent); }
   .cell:last-child { border-bottom: 0; }
   .cell:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
 }
+@media (max-width: 720px) { .shot-row { grid-template-columns: 1fr; } }
 @media (max-width: 600px) {
   .nav-links { display: none; }
   .wrap { padding: 0 var(--sp-4); }
