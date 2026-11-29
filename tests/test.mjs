@@ -1,8 +1,8 @@
-// node --test test.mjs. Node strips the TypeScript types, so this runs the Worker's real helpers.
+// node --test tests/ Node strips the TypeScript types, so this runs the Worker's real helpers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { parsePortfolio, isGoodbye, verifyTwilioSignature, xmlEscape, listen } from "./src/index.ts";
+import { parsePortfolio, isGoodbye, verifyTwilioSignature, xmlEscape, listen } from "../src/index.ts";
 
 const row = (site, name, about, price, link, label) =>
   `<li><div class="who"><a href="${site}">${name}</a><span>${about}</span></div><span class="price">${price}</span><a class="button" href="${link}">${label}</a></li>`;

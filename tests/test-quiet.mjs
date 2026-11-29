@@ -1,7 +1,7 @@
 // Quiet hours: forwards are held while quiet and come back as a digest on "quiet off".
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { notify, setQuiet } from "./src/outbound.ts";
+import { notify, setQuiet } from "../src/outbound.ts";
 
 const env = () => {
   const m = new Map();

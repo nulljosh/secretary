@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MEMORY_TTL, isForget, recall, remember, forget } from "./src/memory.ts";
+import { MEMORY_TTL, isForget, recall, remember, forget } from "../src/memory.ts";
 
 const fakeKv = () => {
   const m = new Map();
