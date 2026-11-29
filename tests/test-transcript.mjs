@@ -1,8 +1,8 @@
-// node --test test-transcript.mjs. Node strips the TypeScript types, so this runs the real module.
+// node --test tests/ Node strips the TypeScript types, so this runs the real module.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { transcriptSig, cleanTranscript, renderTranscript } from "./src/transcript.ts";
+import { transcriptSig, cleanTranscript, renderTranscript } from "../src/transcript.ts";
 
 test("transcript sig is 16 hex chars, stable per call", async () => {
   const sig = await transcriptSig("secret", "CA123");
@@ -40,7 +40,7 @@ test("renderTranscript escapes text and refreshes only when live", () => {
 });
 
 test("renderInbox lists newest first and escapes", async () => {
-  const { renderInbox } = await import("./src/transcript.ts");
+  const { renderInbox } = await import("../src/transcript.ts");
   const html = renderInbox([
     { href: "/t/a.1", who: "+16045550001", kind: "Call from", at: 1000, line: "old" },
     { href: "/t/b.2", who: "+16045550002", kind: "Text from", at: 2000, line: "<b>new</b>" },

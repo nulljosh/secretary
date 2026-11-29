@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isSpoofed, parseOwnerCommand, isBlocked, applyOwnerCommand } from "./src/screen.ts";
+import { isSpoofed, parseOwnerCommand, isBlocked, applyOwnerCommand } from "../src/screen.ts";
 
 const fakeKv = () => {
   const m = new Map();
@@ -40,7 +40,7 @@ test("block and unblock round trip through KV", async () => {
 });
 
 test("parseCallCommand reads a number and a goal", async () => {
-  const { parseCallCommand } = await import("./src/screen.ts");
+  const { parseCallCommand } = await import("../src/screen.ts");
   assert.deepEqual(parseCallCommand("call 604-555-1234 ask about their hours"), { number: "+16045551234", goal: "ask about their hours" });
   assert.deepEqual(parseCallCommand("Call +1 (866) 558-2273 get my bill down"), { number: "+18665582273", goal: "get my bill down" });
   assert.equal(parseCallCommand("call me later"), null);
@@ -48,7 +48,7 @@ test("parseCallCommand reads a number and a goal", async () => {
 });
 
 test("takeCallback strips the tag and returns when and why", async () => {
-  const { takeCallback } = await import("./src/screen.ts");
+  const { takeCallback } = await import("../src/screen.ts");
   assert.deepEqual(takeCallback("Got it, I'll pass that on. [CALLBACK: tomorrow after 3pm | quote for a new garage door]"), {
     reply: "Got it, I'll pass that on.",
     callback: { when: "tomorrow after 3pm", why: "quote for a new garage door" },
@@ -57,7 +57,7 @@ test("takeCallback strips the tag and returns when and why", async () => {
 });
 
 test("status sets, expires and clears", async () => {
-  const { parseStatus, applyStatus } = await import("./src/screen.ts");
+  const { parseStatus, applyStatus } = await import("../src/screen.ts");
   assert.equal(parseStatus("Status free tonight"), "free tonight");
   assert.equal(parseStatus("statuses"), null);
   const kv = fakeKv();
@@ -68,14 +68,14 @@ test("status sets, expires and clears", async () => {
 });
 
 test("parseReply picks an optional number", async () => {
-  const { parseReply } = await import("./src/screen.ts");
+  const { parseReply } = await import("../src/screen.ts");
   assert.deepEqual(parseReply("reply see you at 7"), { number: null, text: "see you at 7" });
   assert.deepEqual(parseReply("Reply 604-555-1234 see you at 7"), { number: "+16045551234", text: "see you at 7" });
   assert.equal(parseReply("replying soon"), null);
 });
 
 test("the owner gets his own prompt, with what came in", async () => {
-  const { ownerPrompt } = await import("./src/prompts.ts");
+  const { ownerPrompt } = await import("../src/prompts.ts");
   const p = ownerPrompt([{ kind: "Text from", who: "+16045551234", at: Date.UTC(2026, 10, 10, 20), line: "is Joshua free Friday" }], true, null);
   assert.match(p, /from Joshua himself/);
   assert.match(p, /Text from \+16045551234: is Joshua free Friday/);

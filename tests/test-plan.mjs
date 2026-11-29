@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePlan, parseConfirm } from "./src/plan.ts";
+import { parsePlan, parseConfirm } from "../src/plan.ts";
 
 test("parsePlan reads names, numbers and the question", () => {
   assert.deepEqual(parsePlan("plan mom, dad Wildwood at 4 or 7?"), { numbers: ["+16042408966", "+16042400180"], q: "Wildwood at 4 or 7?" });

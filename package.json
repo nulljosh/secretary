@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test test.mjs test-transcript.mjs test-screen.mjs test-memory.mjs test-quiet.mjs test-plan.mjs"
+    "test": "node --test tests/"
   },
   "devDependencies": {
     "wrangler": "^4.0.0",
