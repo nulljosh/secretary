@@ -1,0 +1,7 @@
+/* Secretary brand tokens. The accent is the only colour this app owns; spacing, radii and type come from the shared system. */
+:root {
+  --accent: #0847c4;
+  --accent-light: #3a6ee0;
+  --accent-deep: #0847c4;
+  --accent-ring: color-mix(in srgb, #0847c4 30%, transparent);
+}

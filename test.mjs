@@ -1,0 +1,67 @@
+// node --test test.mjs. Node strips the TypeScript types, so this runs the Worker's real helpers.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { parsePortfolio, isGoodbye, verifyTwilioSignature, xmlEscape, listen } from "./src/index.ts";
+
+const row = (site, name, about, price, link, label) =>
+  `<li><div class="who"><a href="${site}">${name}</a><span>${about}</span></div><span class="price">${price}</span><a class="button" href="${link}">${label}</a></li>`;
+
+test("portfolio rows say where each project lives", () => {
+  const html = [
+    row("https://pan.jaybulb.com", "Pan", "Graphing calculator", "$0.99", "https://apps.apple.com/app/id1", "App Store"),
+    row("https://joshuatree.jaybulb.com", "Joshua Tree", "An operating system", "Free", "https://github.com/nulljosh/joshuatree", "GitHub"),
+    row("https://mailbag.jaybulb.com", "Mailbag", "Inbox zero, one button", "On the web", "https://mailbag.jaybulb.com", "Open"),
+    row("https://doorstock.jaybulb.com", "Doorstock", "Garage door inventory &amp; jobs", "Free", "https://apps.apple.com/app/id2", "App Store"),
+  ].join("");
+  const lines = parsePortfolio(html).split("\n");
+  assert.equal(lines.length, 4);
+  assert.match(lines[0], /^- Pan: Graphing calculator\. https:\/\/pan\.jaybulb\.com\. \$0\.99, on the App Store/);
+  assert.match(lines[1], /Joshua Tree.*not on the App Store, code on GitHub/);
+  assert.match(lines[2], /Mailbag.*web only, not on the App Store/);
+  assert.match(lines[3], /inventory & jobs/);
+  assert.equal(parsePortfolio("<html>nothing here</html>"), "");
+});
+
+test("only a real goodbye hangs up", () => {
+  assert.ok(isGoodbye("Thanks for calling. Goodbye."));
+  assert.ok(isGoodbye("good bye now"));
+  assert.ok(isGoodbye("Merci, au revoir."));
+  assert.ok(!isGoodbye("Anything else?"));
+});
+
+test("Twilio signatures are checked", async () => {
+  const env = { TWILIO_AUTH_TOKEN: "test-token" };
+  const url = "https://secretary.jaybulb.com/sms";
+  const params = { From: "+15550001234", Body: "hi & bye" };
+  const data = url + Object.keys(params).sort().map((k) => k + params[k]).join("");
+  const good = createHmac("sha1", env.TWILIO_AUTH_TOKEN).update(data).digest("base64");
+  const req = (sig) => ({ headers: { get: () => sig } });
+  assert.equal(await verifyTwilioSignature(req(good), env, url, params), true);
+  assert.equal(await verifyTwilioSignature(req("forged"), env, url, params), false);
+  assert.equal(await verifyTwilioSignature(req(null), env, url, params), false);
+  assert.equal(await verifyTwilioSignature(req(good), env, url, { ...params, Body: "changed" }), false);
+});
+
+test("replies can't break the TwiML", () => {
+  assert.equal(xmlEscape(`<Hangup/> & "x"`), `&lt;Hangup/&gt; &amp; "x"`);
+});
+
+test("a call never ends on one pause", async () => {
+  const twiml = await listen({}, "https://x", "/voice/gather", "<Say>Hi</Say>", true);
+  assert.equal((twiml.match(/<Gather /g) || []).length, 2);
+  assert.match(twiml, /bargeIn="false"/);
+  assert.match(twiml, /Are you still there\?/);
+  assert.match(twiml, /let Joshua know you called\. Goodbye\.<\/Say>$/);
+  const outbound = await listen({}, "https://x", "/voice/gather?goal=x", "<Say>Hi</Say>", false);
+  // Outbound waits out hold music: silence loops back instead of hanging up.
+  assert.match(outbound, /<Redirect>\/voice\/gather\?goal=x<\/Redirect>$/);
+});
+
+test("French calls switch recognition language and model", async () => {
+  const twiml = await listen({}, "https://x", "/voice/gather", "<Say>Bonjour</Say>", true, true);
+  assert.match(twiml, /language="fr-CA"/);
+  assert.match(twiml, /speechModel="default"/);
+  assert.match(await listen({}, "https://x", "/voice/gather", "", true), /input="speech dtmf" numDigits="1"/);
+  assert.match(twiml, /toujours là/);
+});

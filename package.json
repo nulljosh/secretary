@@ -1,0 +1,14 @@
+{
+  "name": "secretary",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test.mjs test-transcript.mjs test-screen.mjs test-memory.mjs test-quiet.mjs test-plan.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0",
+    "@cloudflare/workers-types": "^4.0.0"
+  }
+}
