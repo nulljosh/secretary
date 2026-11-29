@@ -1,0 +1,26 @@
+name = "secretary"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+routes = [{ pattern = "secretary.jaybulb.com", custom_domain = true }]
+workers_dev = true
+
+kv_namespaces = [
+  { binding = "CONVOS", id = "b19fb46f3b3d4bddb6763b92318a9b91" }
+]
+
+[ai]
+binding = "AI"
+
+# secrets (set with: wrangler secret put <NAME>)
+#   ANTHROPIC_API_KEY   - Claude API key
+#   TWILIO_AUTH_TOKEN   - from Twilio console, verifies inbound webhooks + authenticates outbound Calls API
+#   TWILIO_ACCOUNT_SID  - from Twilio console
+#   TWILIO_PHONE_NUMBER - the Twilio number outbound calls dial from, e.g. +17781234567
+#   TRIGGER_SECRET      - random string you invent; required as a Bearer token to hit POST /call/start
+
+[vars]
+OWNER_PHONE = "+17782014533"
+ELEVENLABS_VOICE = "hpp4J3VqNfWAUOO0d1Us"  # Bella: professional, bright, warm
+
+[assets]
+directory = "landing"

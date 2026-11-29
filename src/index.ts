@@ -1,0 +1,339 @@
+export interface Env {
+  CONVOS: KVNamespace;
+  AI: Ai;
+  ANTHROPIC_API_KEY?: string;
+  GEMINI_API_KEY?: string;
+  ELEVENLABS_API_KEY?: string;
+  ELEVENLABS_VOICE: string;
+  TWILIO_AUTH_TOKEN: string;
+  TWILIO_ACCOUNT_SID: string;
+  TWILIO_PHONE_NUMBER: string;
+  TRIGGER_SECRET: string;
+  OWNER_PHONE: string;
+}
+
+import { transcriptSig, renderTranscript, cleanTranscript, renderInbox } from "./transcript.ts";
+import { isForget, forget, note } from "./memory.ts";
+import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
+import { outboundSystemPrompt } from "./prompts.ts";
+import { askClaude, inboundPrompt } from "./ai.ts";
+import { ownerPlanCommand, recordAnswer } from "./plan.ts";
+import { dial, startOutboundCall, transcriptUrl, sendSms, sendOutboundSms, notify, setQuiet, loadHistory, saveHistory } from "./outbound.ts";
+export { parsePortfolio } from "./ai.ts";
+
+export function isGoodbye(reply: string) {
+  return /goodbye|good bye|au revoir/i.test(reply);
+}
+
+// ponytail: HMAC verify only, no timestamp/replay window — add if abuse shows up
+export async function verifyTwilioSignature(req: Request, env: Env, url: string, params: Record<string, string>) {
+  const signature = req.headers.get("x-twilio-signature");
+  if (!signature) return false;
+  const data = url + Object.keys(params).sort().map((k) => k + params[k]).join("");
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(env.TWILIO_AUTH_TOKEN),
+    { name: "HMAC", hash: "SHA-1" },
+    false,
+    ["sign"]
+  );
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data));
+  const expected = btoa(String.fromCharCode(...new Uint8Array(mac)));
+  return expected === signature;
+}
+
+export function xmlEscape(s: string) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function polly(text: string) {
+  return `<Say voice="Polly.Joanna-Neural">${xmlEscape(text)}</Say>`;
+}
+
+// ElevenLabs voice when it has credit, cached by text so the greeting and other fixed lines are paid for once.
+// Twilio fetches the mp3 from /audio/<id>. Any failure (out of credit, slow) falls back to Polly.
+async function speak(env: Env, origin: string, text: string) {
+  if (env.ELEVENLABS_API_KEY) {
+    try {
+      const hash = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(env.ELEVENLABS_VOICE + text));
+      const id = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      if (!(await env.CONVOS.get(`audio:${id}`, "arrayBuffer"))) {
+        const res = await fetch(
+          `https://api.elevenlabs.io/v1/text-to-speech/${env.ELEVENLABS_VOICE}?output_format=mp3_22050_32`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json", "xi-api-key": env.ELEVENLABS_API_KEY },
+            body: JSON.stringify({ text, model_id: "eleven_flash_v2_5" }),
+            signal: AbortSignal.timeout(5000),
+          }
+        );
+        if (!res.ok) throw new Error(`elevenlabs ${res.status}: ${(await res.text()).slice(0, 200)}`);
+        await env.CONVOS.put(`audio:${id}`, await res.arrayBuffer(), { expirationTtl: 86400 * 7 });
+      }
+      return `<Play>${origin}/audio/${id}</Play>`;
+    } catch (e) {
+      console.log("elevenlabs failed:", String(e));
+    }
+  }
+  return polly(text);
+}
+
+// Speak, then listen. bargeIn off so a cough or an "mhm" can't cut the answer short, 8 seconds to start
+// talking, and one "are you still there" before hanging up, so a pause never ends the call.
+// fr switches recognition to Canadian French (Twilio's phone_call model is English only, so French uses the default model).
+export async function listen(env: Env, origin: string, action: string, prompt: string, inbound: boolean, fr = false) {
+  const gather = (inner: string) =>
+    `<Gather input="speech dtmf" numDigits="1" hints="${fr ? "" : "français, francais, French"}" action="${action}" language="${fr ? "fr-CA" : "en-US"}" speechTimeout="2" speechModel="${fr ? "default" : "phone_call"}" timeout="8" bargeIn="false">${inner}</Gather>`;
+  // Outbound calls sit on hold, so silence loops back to /voice/gather instead of hanging up.
+  if (!inbound) return gather(prompt) + `<Redirect>${action}</Redirect>`;
+  const [again, bye] = await Promise.all([
+    speak(env, origin, fr ? "Êtes-vous toujours là?" : "Are you still there?"),
+    speak(env, origin, fr ? "D'accord, je vais dire à Joshua que vous avez appelé. Au revoir." : "Okay, I'll let Joshua know you called. Goodbye."),
+  ]);
+  return gather(prompt) + gather(again) + bye;
+}
+
+function twiml(inner: string) {
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?><Response>${inner}</Response>`, {
+    headers: { "content-type": "text/xml" },
+  });
+}
+
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(req.url);
+
+    if (req.method === "POST" && url.pathname === "/call/start") {
+      return startOutboundCall(req, env);
+    }
+    if (req.method === "POST" && url.pathname === "/sms/start") {
+      return sendOutboundSms(req, env);
+    }
+    if (url.pathname.startsWith("/audio/")) {
+      const mp3 = await env.CONVOS.get(`audio:${url.pathname.slice(7)}`, "arrayBuffer");
+      return mp3 ? new Response(mp3, { headers: { "content-type": "audio/mpeg" } }) : new Response("not found", { status: 404 });
+    }
+
+    // Private inbox: every call and text thread from the last week. Joshua texts "inbox" for the link.
+    if (url.pathname === `/inbox.${await transcriptSig(env.TRIGGER_SECRET, "inbox")}`) {
+      const { keys } = await env.CONVOS.list<{ kind: string; who: string; at: number; line: string }>({ prefix: "t:" });
+      const items = await Promise.all(
+        keys.filter((k) => k.metadata).map(async (k) => ({ ...k.metadata!, href: await transcriptUrl(env, url.origin, k.name.slice(2)) }))
+      );
+      return new Response(renderInbox(items), { headers: { "content-type": "text/html; charset=utf-8" } });
+    }
+
+    // Private transcript: live while the call runs (refreshes itself), kept 7 days after it ends.
+    if (url.pathname.startsWith("/t/")) {
+      const [sid, sig] = url.pathname.slice(3).split(".");
+      if (!sid || sig !== (await transcriptSig(env.TRIGGER_SECRET, sid))) return new Response("not found", { status: 404 });
+      const done = await env.CONVOS.get(`t:${sid}`);
+      const history = done ? JSON.parse(done) : await loadHistory(env, sid);
+      return new Response(renderTranscript(history, { title: "Call transcript", live: !done }), {
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    }
+
+    if (req.method !== "POST") return new Response("ok");
+
+    const form = await req.formData();
+    const params: Record<string, string> = {};
+    for (const [k, v] of form.entries()) params[k] = String(v);
+
+    if (!(await verifyTwilioSignature(req, env, req.url, params))) {
+      return new Response("invalid signature", { status: 403 });
+    }
+
+    // The number is public, so cap each stranger per day: a spammer can't run up Joshua's Twilio bill.
+    // ponytail: KV counter, eventually consistent, can overshoot by a few under a burst
+    const limit = url.pathname === "/sms" ? 30 : url.pathname === "/voice" ? 5 : 0;
+    if (limit && params.From !== env.OWNER_PHONE) {
+      // Blocked numbers and spoofed caller IDs get nothing: no reply, no ring.
+      if ((await isBlocked(env.CONVOS, params.From)) || (limit === 5 && isSpoofed(params))) return twiml(limit === 30 ? "" : "<Reject/>");
+      const key = `rate:${params.From}:${new Date().toISOString().slice(0, 10)}`;
+      const count = Number((await env.CONVOS.get(key)) ?? 0) + 1;
+      await env.CONVOS.put(key, String(count), { expirationTtl: 86400 });
+      if (count > limit) return twiml(url.pathname === "/sms" ? "" : "<Reject/>");
+    }
+
+    if (url.pathname === "/sms") {
+      const from = params.From;
+      const body = params.Body ?? "";
+      // Forward first, so the message reaches Joshua even when the AI is down.
+      if (from !== env.OWNER_PHONE) {
+        await notify(env, `Text from ${from}: ${body}`);
+        ctx.waitUntil(env.CONVOS.put("last", from, { expirationTtl: 86400 * 7 }));
+        ctx.waitUntil(recordAnswer(env, from, body));
+      }
+      if (from !== env.OWNER_PHONE && isForget(body)) return twiml(`<Message>${xmlEscape(await forget(env.CONVOS, from))}</Message>`);
+      if (from === env.OWNER_PHONE && /^inbox\W*$/i.test(body.trim()))
+        return twiml(`<Message>${url.origin}/inbox.${await transcriptSig(env.TRIGGER_SECRET, "inbox")}</Message>`);
+      const quiet = from === env.OWNER_PHONE && body.trim().match(/^quiet\s+(on|off)\W*$/i);
+      if (quiet) return twiml((await setQuiet(env, quiet[1].toLowerCase() === "on")).map((t) => `<Message>${xmlEscape(t)}</Message>`).join(""));
+      const call = from === env.OWNER_PHONE && parseCallCommand(body);
+      if (call) {
+        const { data } = await dial(env, url.origin, call.number, call.goal);
+        return twiml(`<Message>${xmlEscape(data.sid ? `Calling ${call.number} now. Read along: ${data.live}` : `Couldn't place the call: ${data.message ?? "unknown error"}`)}</Message>`);
+      }
+      const cmd = from === env.OWNER_PHONE && parseOwnerCommand(body);
+      if (cmd) return twiml(`<Message>${xmlEscape(await applyOwnerCommand(env.CONVOS, cmd))}</Message>`);
+      const pc = from === env.OWNER_PHONE && (await ownerPlanCommand(env, body));
+      if (pc) return twiml(`<Message>${xmlEscape(pc)}</Message>`);
+      const history = await loadHistory(env, from);
+      history.push({ role: "user", content: body });
+      let reply: string;
+      try {
+        reply = await askClaude(env, await inboundPrompt(env, false, from), history);
+      } catch (e) {
+        console.log("sms reply failed:", String(e));
+        // The text was already forwarded to Joshua above, so this is true even with every AI down.
+        return twiml(`<Message>Thanks, I passed your message to Joshua.</Message>`);
+      }
+      const cb = takeCallback(reply);
+      reply = cb.reply;
+      if (cb.callback) await notify(env, `Callback requested by ${from}: ${cb.callback.when}, about ${cb.callback.why}`);
+      history.push({ role: "assistant", content: reply });
+      await saveHistory(env, from, history);
+      if (from !== env.OWNER_PHONE) {
+        ctx.waitUntil(note(env, from, history));
+        const meta = { kind: "Text from", who: from, at: Date.now(), line: body.slice(0, 140) };
+        ctx.waitUntil(env.CONVOS.put(`t:sms${from}`, JSON.stringify(history), { expirationTtl: 86400 * 7, metadata: meta }));
+      }
+      return twiml(`<Message>${xmlEscape(reply)}</Message>`);
+    }
+
+    if (url.pathname === "/voice") {
+      return twiml(await listen(env, url.origin, "/voice/gather", await speak(env, url.origin, "Hi, you've reached Joshua's line. I'm Millie, his AI assistant. How can I help? Pour le français, appuyez sur 9."), true));
+    }
+
+    if (url.pathname === "/voice/outbound") {
+      const goal = url.searchParams.get("goal") ?? "";
+      return twiml(await listen(env, url.origin, `/voice/gather?goal=${encodeURIComponent(goal)}`, await speak(env, url.origin, "Hi, this is Millie, Joshua's assistant, calling."), false));
+    }
+
+    if (url.pathname === "/voice/gather") {
+      const callSid = params.CallSid;
+      const said = params.SpeechResult ?? "";
+      // A goal stored under goal:<CallSid> swaps the goal mid-call.
+      const goal = (url.searchParams.get("goal") && (await env.CONVOS.get(`goal:${params.CallSid}`))) || url.searchParams.get("goal");
+      const action = goal ? `/voice/gather?goal=${encodeURIComponent(goal)}` : "/voice/gather";
+      // ponytail: hold loop is bounded by the call's TimeLimit, not a counter
+      const hold = `<Gather input="speech" action="${action}" speechTimeout="2" speechModel="phone_call" timeout="30" bargeIn="false"></Gather><Redirect>${action}</Redirect>`;
+      if (!said && goal) return twiml(hold);
+      // Inbound callers can switch to French by saying "français"; the choice lasts the call.
+      const fr = !goal && (await env.CONVOS.get(`lang:${callSid}`)) === "fr";
+      if (!goal && !fr && (/\bfran[cç]ais\b/i.test(said) || params.Digits === "9")) {
+        await env.CONVOS.put(`lang:${callSid}`, "fr", { expirationTtl: 3600 });
+        return twiml(await listen(env, url.origin, action, await speak(env, url.origin, "Bonjour, ici Millie, l'assistante de Joshua. Comment puis-je vous aider?"), true, true));
+      }
+      if (!said) return twiml(await listen(env, url.origin, action, await speak(env, url.origin, fr ? "Pardon, je n'ai pas compris. Pouvez-vous répéter?" : "Sorry, I didn't catch that. Could you say it again?"), true, fr));
+
+      const history = await loadHistory(env, callSid);
+      history.push({ role: "user", content: said });
+      // ponytail: hard cap so a stuck call (an IVR loop, two bots) can't run up the Twilio bill forever
+      if (history.length > (goal ? 160 : 40)) {
+        await saveHistory(env, callSid, history);
+        return twiml((await speak(env, url.origin, "I need to wrap up here. I'll pass all of this to Joshua. Goodbye.")) + "<Hangup/>");
+      }
+      const system = goal ? outboundSystemPrompt(goal) : (await inboundPrompt(env, true, params.From)) + (fr ? " The caller chose French: reply only in French." : "");
+      let reply: string;
+      try {
+        reply = await askClaude(env, system, history);
+      } catch (e) {
+        console.log("voice reply failed:", String(e));
+        return twiml(await speak(env, url.origin, "Sorry, I'm having trouble right now. I'll let Joshua know you called. Goodbye.") + "<Hangup/>");
+      }
+      // Urgent: ring Joshua's cell from the Secretary number, with a heads-up text first so he knows why.
+      // Quiet hours: an urgent inbound caller gets a message taken instead of a ring.
+      if (!goal && reply.includes("[TRANSFER]") && (await env.CONVOS.get("quiet"))) {
+        const line = "Joshua isn't taking calls right now, but I've saved your message and he'll see it as soon as he's back. Goodbye.";
+        history.push({ role: "assistant", content: line });
+        await saveHistory(env, callSid, history);
+        return twiml((await speak(env, url.origin, line)) + "<Hangup/>");
+      }
+      if (reply.includes("[TRANSFER]")) {
+        const line = reply.replace("[TRANSFER]", "").trim() || "One moment, I'll try to connect you to Joshua.";
+        history.push({ role: "assistant", content: line });
+        await saveHistory(env, callSid, history);
+        await sendSms(env, env.OWNER_PHONE, goal ? `Call to ${params.To} needs you to verify. Pick up, verify, then hang up and Millie takes over again: ${said}` : `Urgent call from ${params.From}, ringing you now: ${said}`);
+        const back = goal ? `/voice/transferred?goal=${encodeURIComponent(url.searchParams.get("goal") ?? "")}` : "/voice/transferred";
+        return twiml(
+          (await speak(env, url.origin, line)) +
+            `<Dial timeout="20" callerId="${env.TWILIO_PHONE_NUMBER}" action="${back}">${env.OWNER_PHONE}</Dial>`
+        );
+      }
+      const cb = !goal ? takeCallback(reply) : { reply, callback: null };
+      reply = cb.reply;
+      if (cb.callback) await notify(env, `Callback requested by ${params.From}: ${cb.callback.when}, about ${cb.callback.why}`);
+      history.push({ role: "assistant", content: reply });
+      await saveHistory(env, callSid, history);
+
+      if (goal && reply.includes("[WAIT]")) return twiml(hold);
+      const press = goal && reply.match(/\[PRESS ([0-9*#]+)\]/);
+      if (press) return twiml(`<Play digits="${press[1]}"></Play>` + hold);
+      if (isGoodbye(reply)) return twiml(await speak(env, url.origin, reply) + "<Hangup/>");
+      return twiml(await listen(env, url.origin, action, await speak(env, url.origin, reply), !goal, fr));
+    }
+
+    // After the transfer. Outbound: Joshua verified and hung up (or didn't answer), so Millie picks the call back up.
+    // Inbound: done if Joshua picked up, otherwise reassure the caller and hang up.
+    if (url.pathname === "/voice/transferred") {
+      const goal = url.searchParams.get("goal");
+      if (goal) {
+        const joined = params.DialCallStatus === "completed";
+        const line = joined ? "Thanks, I'm back. Now that he's verified, what can you offer on his account?" : "Joshua couldn't pick up, so let's continue with the general numbers.";
+        const history = await loadHistory(env, params.CallSid);
+        history.push({ role: "assistant", content: (joined ? "(Joshua joined, verified, and left. Do not transfer again.) " : "(Joshua did not answer. Do not transfer again.) ") + line });
+        await saveHistory(env, params.CallSid, history);
+        return twiml(await listen(env, url.origin, `/voice/gather?goal=${encodeURIComponent(goal)}`, await speak(env, url.origin, line), false));
+      }
+      if (params.DialCallStatus === "completed") return twiml("<Hangup/>");
+      return twiml(
+        (await speak(env, url.origin, "Joshua couldn't pick up, but he has your message and will get back to you as soon as he can. Goodbye.")) +
+          "<Hangup/>"
+      );
+    }
+
+    // Twilio calls this when any call ends, hang-ups included, so every call reaches Joshua.
+    if (url.pathname === "/voice/status") {
+      const history = await loadHistory(env, params.CallSid);
+      let said = history.filter((m) => m.role === "user").map((m) => m.content).join(" / ");
+      const outbound = params.Direction?.startsWith("outbound");
+      const who = outbound ? `Call to ${params.To}` : `Call from ${params.From}`;
+      // Outbound: report against the goal from the whole dialogue. Inbound: long calls become one line.
+      const goal = outbound && (await env.CONVOS.get(`goal0:${params.CallSid}`));
+      if (goal && history.length) {
+        const dialogue = cleanTranscript(history).map((m) => `${m.who === "millie" ? "Millie" : "Them"}: ${m.text}`).join("\n");
+        try {
+          said = await askClaude(
+            env,
+            `Joshua's assistant Millie made this call with the goal: ${goal}. In under 300 characters of plain text, tell Joshua ` +
+              "what they quoted or offered (keep every number), what was agreed if anything, and what he still has to do. Always in English. No dashes.",
+            [{ role: "user", content: dialogue }]
+          );
+        } catch (e) {
+          console.log("outbound summary failed:", String(e));
+        }
+      } else if (said.length > 160 || (await env.CONVOS.get(`lang:${params.CallSid}`)) === "fr") {
+        try {
+          said = await askClaude(
+            env,
+            "Summarize what the other person on this phone call said or wants, for Joshua, in one plain sentence " +
+              "under 160 characters. Keep names, numbers, times and asks. Always in English. No preamble, no dashes.",
+            [{ role: "user", content: said }]
+          );
+        } catch (e) {
+          console.log("summary failed:", String(e));
+        }
+      }
+      if (!outbound && history.length) ctx.waitUntil(note(env, params.From, history));
+      const meta = { kind: outbound ? "Call to" : "Call from", who: outbound ? params.To : params.From, at: Date.now(), line: said.slice(0, 140) };
+      if (history.length) await env.CONVOS.put(`t:${params.CallSid}`, JSON.stringify(history), { expirationTtl: 86400 * 7, metadata: meta });
+      const link = history.length ? ` ${await transcriptUrl(env, url.origin, params.CallSid)}` : "";
+      await notify(env, said ? `${who}: ${said}${link}` : `Missed call from ${params.From}, nothing said.`);
+      return new Response("ok");
+    }
+
+    return new Response("not found", { status: 404 });
+  },
+};

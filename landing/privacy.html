@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Secretary Privacy</title>
+<meta name="description" content="What happens to your words when you call or text Secretary, and how long anything is kept.">
+<meta name="theme-color" content="#fdfdfd" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0e19" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://secretary.jaybulb.com/privacy">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="landing.css">
+</head>
+<body>
+
+<header class="nav" aria-label="Site">
+  <nav class="nav-links" aria-label="Main">
+    <a href="/#features">Features</a>
+    <a href="/#how">How it works</a>
+  </nav>
+  <a class="nav-brand" href="/" aria-label="Secretary home"><img src="icon.svg" alt="" width="28" height="28"><span>Secretary</span></a>
+  <div class="nav-end">
+    <a class="nav-get" href="sms:+16042621424">Text it</a>
+    <a class="btn btn-solid" href="tel:+16042621424">Call it</a>
+  </div>
+</header>
+
+<main>
+<div class="docs privacy">
+  <article class="doc">
+    <section>
+      <p class="label">Privacy</p>
+      <h1 class="doc-h1">Kept briefly, then gone</h1>
+      <p><em>Last updated October 29, 2026 (v4).</em></p>
+      <p>Secretary is the phone number +1 604 262 1424, answered by an AI on Joshua Trommel's behalf. It keeps as little as it can, for as short a time as it can.</p>
+    </section>
+    <section>
+      <h2>When you text or call</h2>
+      <p><b>Twilio</b> carries the call or text. It turns what you say on a call into text, and keeps its own logs of calls and messages under <a href="https://www.twilio.com/legal/privacy">its policy</a>.</p>
+      <p><b>An AI writes the reply.</b> The words of the conversation go to one of Google Gemini, Anthropic Claude or Cloudflare Workers AI, whichever is answering that day.</p>
+      <p><b>ElevenLabs</b> turns the assistant's spoken replies into a voice. It gets the assistant's words, not yours.</p>
+      <p><b>Joshua gets your message.</b> Every text you send, and a short summary of every call, is texted to Joshua with your number. That copy lives on his phone.</p>
+      <p><b>Spam screening.</b> Calls whose caller ID fails the phone network's verification are turned away, and Joshua can block a number.</p>
+      <p><b>Urgent calls.</b> If you say a call is urgent, Secretary may connect you to Joshua's phone.</p>
+    </section>
+    <section>
+      <h2>What is kept, and for how long</h2>
+      <p>The conversation thread the assistant reads from: one hour, then deleted. A short note about you (your name, what you wanted, anything promised), so you don't have to start over next time: 30 days after your last contact, then deleted. Text FORGET ME anytime to erase it. A written copy of each call and text thread: seven days, at a private link only Joshua has, then deleted. The audio of the assistant's replies: up to seven days, so common lines aren't made twice. A count of how many times your number reached Secretary today: one day, to stop spam. If Joshua blocks a number, the block stays until he removes it. Calls are never recorded as audio.</p>
+    </section>
+    <section>
+      <h2>The website</h2>
+      <p>secretary.jaybulb.com sets no cookies and runs no analytics. Cloudflare, which runs it, may keep standard request logs under <a href="https://www.cloudflare.com/privacypolicy/">its own policy</a>.</p>
+    </section>
+    <section>
+      <h2>What we never do</h2>
+      <p>No ads. No selling data. No marketing texts. Secretary only texts you when you text it first, or when Joshua sends you a message through it.</p>
+    </section>
+    <section>
+      <h2>Stopping</h2>
+      <p>Text STOP and Twilio stops all texts from this number to you. Text START to undo it.</p>
+    </section>
+    <section>
+      <h2>Kids</h2>
+      <p>Secretary isn't aimed at children under 13 and doesn't knowingly collect anything from them.</p>
+    </section>
+    <section>
+      <h2>Contact</h2>
+      <p>Questions or deletion requests: Joshua Trommel, <a href="mailto:trommatic@icloud.com">trommatic@icloud.com</a>.</p>
+    </section>
+  </article>
+</div>
+</main>
+
+<footer class="foot">
+  <p class="legal">&copy; 2026 Joshua Trommel &middot; MIT License &middot; <a href="privacy">Privacy</a></p>
+</footer>
+</body>
+</html>
