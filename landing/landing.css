@@ -29,9 +29,9 @@ h1 em, h2 em { font-style: normal; color: var(--accent); }
 .nav-brand { display: flex; align-items: center; gap: var(--sp-2); font-weight: 700; font-size: 19px; letter-spacing: -.01em; text-decoration: none; }
 .nav-brand img { width: 28px; height: 28px; border-radius: var(--r-icon); }
 .nav-links { display: flex; gap: var(--sp-5); font-size: 15px; font-weight: 500; }
-.nav-links a { text-decoration: none; color: var(--sub); }
+.nav-links a { text-decoration: none; color: var(--sub); padding: 8px 2px; }
 .nav-links a:hover { color: var(--text); }
-.nav .btn { height: 36px; padding: 0 var(--sp-4); font-size: 15px; }
+.nav .btn { height: 40px; padding: 0 var(--sp-4); font-size: 15px; }
 /* the thin blue frame down both edges of the window */
 @media (min-width: 900px) { body::after { content: ""; position: fixed; inset: 0; border-inline: 4px solid var(--frame); pointer-events: none; z-index: 30; } }
 
