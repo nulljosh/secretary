@@ -24,4 +24,3 @@ Goal: callers get ElevenLabs' streaming voice agent (fast, interruptible), and S
 - [ ] **Cut over.** Keep the Twilio `/voice` path as a fallback until ElevenLabs has handled a week of real calls, then delete it.
 
 ## Ingested 2026-11-13
-- [ ] Needs a better icon.
