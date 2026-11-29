@@ -13,5 +13,5 @@ An AI receptionist on Twilio +1 604 262 1424, for other people (family, clients,
 - Files: `index.ts` routes, `ai.ts` replies, `outbound.ts` dialing and texts, `transcript.ts`, `screen.ts`, `memory.ts`, `prompts.ts`.
 - Outbound call or text: `POST /call/start` or `/sms/start` with `Authorization: Bearer $(cat .trigger_secret.local)`.
 - Quick text: `./sms.sh <to> "<body>"` (allowed in ~/.claude/settings.json, so Claude can send without a prompt).
-- Landing copies Hermes' design (`landing/`). Privacy lives in both `PRIVACY.md` and `landing/privacy.html`; change them together.
-- Brand: `brand/` (BRAND.md, tokens.css, mark.svg), `Secretary.icon`, accent `#0847c4`. Landing has scroll parallax (`landing/landing.js`) and a scanline and dither glyph strip in the footer.
+- Landing (`landing/`) is in the house of Plank, Keyrate and Joshua Tree: paper and ink, one blue, a glass capsule nav, and a hero scene (`hero.css`, `hero.js`) that plays a real call and a real outbound errand on a tilted thread with dial keys drifting around it. Privacy lives in both `PRIVACY.md` and `landing/privacy.html`; change them together.
+- Brand: `brand/` (BRAND.md, tokens.css, mark.svg), `Secretary.icon`, accent `#0847c4`. The footer spells the number in keycaps.
