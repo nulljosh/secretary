@@ -24,6 +24,5 @@ Goal: callers get ElevenLabs' streaming voice agent (fast, interruptible), and S
 - [ ] **Cut over.** Keep the Twilio `/voice` path as a fallback until ElevenLabs has handled a week of real calls, then delete it.
 
 ## Ingested 2026-11-13
-- [x] Footer should not have Hermes listed, but it should have a GitHub link.
 - [ ] Needs a better icon.
 - [ ] Landing page should have screenshots, not just Greek god busts.
