@@ -30,7 +30,7 @@ Going the other way, you give Secretary a phone number and what you want out of 
 
 ## Brand
 
-`brand/` holds the design system: `BRAND.md`, `tokens.css`, `mark.svg` and the 1024 icon. `Secretary.icon` is the Icon Composer bundle. The landing's own `landing/tokens.css` is copied from Hermes so the two sites match, and both use the same blue, `#0847c4`.
+`brand/` holds the design system: `BRAND.md`, `tokens.css`, `mark.svg` and the 1024 icon. `Secretary.icon` is the Icon Composer bundle. The landing's own `landing/tokens.css` follows Plank and Keyrate (neutral paper and ink, one accent), and uses the same blue, `#0847c4`.
 
 ## Gotchas
 
