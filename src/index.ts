@@ -19,6 +19,7 @@ import { transcriptSig, renderTranscript, cleanTranscript, renderInbox } from ".
 import { isForget, forget, note } from "./memory.ts";
 import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
 import { outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
+import { runTags, remembered } from "./extras.ts";
 import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief } from "./cases.ts";
 import { askClaude, inboundPrompt } from "./ai.ts";
 import { ownerPlanCommand, recordAnswer } from "./plan.ts";
@@ -273,7 +274,7 @@ export default {
       if (ownBrief) {
         // Open straight into the case: the first thing he hears is the most important update.
         const first = "Start now: in two short sentences, greet Joshua by name and give the single most important current item from the brief.";
-        hello = await askClaude(env, ownerBriefPrompt(goal, (JSON.parse(ownBrief) as LiveBrief).text), [{ role: "user", content: first }]).catch(() => "Hi Joshua, it's Millie with your case brief. Ask me anything about it.");
+        hello = await askClaude(env, ownerBriefPrompt(goal, (JSON.parse(ownBrief) as LiveBrief).text, await remembered(env.CONVOS)), [{ role: "user", content: first }]).catch(() => "Hi Joshua, it's Millie with your case brief. Ask me anything about it.");
         await saveHistory(env, params.CallSid, [{ role: "user", content: first }, { role: "assistant", content: hello }]);
       }
       return twiml(await listen(env, url.origin, `/voice/gather?goal=${encodeURIComponent(goal)}`, await speak(env, url.origin, hello), false, false, own));
@@ -306,7 +307,7 @@ export default {
       const briefRaw = goal && (await env.CONVOS.get(`brief:${callSid}`));
       const brief: LiveBrief | null = briefRaw ? JSON.parse(briefRaw) : null;
       const toOwner = !!brief && params.To === env.OWNER_PHONE;
-      const system = goal ? (toOwner ? ownerBriefPrompt(goal, brief!.text) : outboundSystemPrompt(goal, brief?.text)) : (await inboundPrompt(env, true, params.From)) + (fr ? " The caller chose French: reply only in French." : "");
+      const system = goal ? (toOwner ? ownerBriefPrompt(goal, brief!.text, await remembered(env.CONVOS)) : outboundSystemPrompt(goal, brief?.text)) : (await inboundPrompt(env, true, params.From)) + (fr ? " The caller chose French: reply only in French." : "");
       let reply: string;
       try {
         reply = await askClaude(env, system, history);
@@ -323,6 +324,10 @@ export default {
           await env.CONVOS.put(`brief:${callSid}`, JSON.stringify(brief), { expirationTtl: 3600 });
           ctx.waitUntil(Promise.all(n.notes.map((x) => saveNote(env, brief.slot, x))).catch((e) => console.log("note save failed:", String(e))));
         }
+        if (toOwner)
+          reply = await runTags(reply, env.CONVOS, (q) =>
+            askClaude(env, "Answer Joshua's question in one or two short spoken sentences, plain text, no lists.", [{ role: "user", content: q }]).catch(() => "I don't know that one.")
+          );
       }
       // Urgent: ring Joshua's cell from the Secretary number, with a heads-up text first so he knows why.
       // Quiet hours: an urgent inbound caller gets a message taken instead of a ring.

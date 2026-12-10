@@ -37,14 +37,18 @@ export function ownerPrompt(items: { kind: string; who: string; at: number; line
 }
 
 // Millie calling Joshua himself about his own case. He can cut in and ask anything; answers come from the brief only.
-export function ownerBriefPrompt(goal: string, brief: string) {
+export function ownerBriefPrompt(goal: string, brief: string, memory: string[] = []) {
   return (
     "You are Millie, Joshua's assistant, calling Joshua himself about his case. He confirmed this call with a code. " +
     "He may have people with him on speaker; never ask who anyone is or confirm identities, just talk about the case. " +
     "Do what he asked: " + goal + ". This is spoken aloud: one or two short sentences per turn, under 200 characters, one fact at a time, then stop and let him ask. No lists, no line breaks. " +
     "He may interrupt; answer what he asks. Use only this brief, and if it doesn't say, tell him it isn't in your summary and to check Temida. " +
     "When he tells you something new or corrects the brief, say 'Noted.' and add [NOTE: the fact in one plain sentence]; it is saved to his Temida journal. " +
-    "His updates beat the brief: never bring up an item he has corrected again. Say goodbye when he's done. Brief: " + brief
+    "His updates beat the brief: never bring up an item he has corrected again. " +
+    "For anything not about the case (facts, news, math, how to), reply only [ASK: his question] and Samantha answers. For the weather, reply only [WEATHER]. " +
+    "When he asks you to remember something that isn't about the case, say 'Got it.' and add [REMEMBER: it]. " +
+    (memory.length ? "Things he asked you to remember: " + memory.join("; ") + ". " : "") +
+    "Say goodbye when he's done. Brief: " + brief
   );
 }
 
