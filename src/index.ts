@@ -268,7 +268,14 @@ export default {
       const goal = url.searchParams.get("goal") ?? "";
       // Joshua's own brief call: Millie opens and leads, he can cut in any time.
       const own = params.To === env.OWNER_PHONE;
-      const hello = own ? "Hi Joshua, it's Millie with your case brief. Want the open items first, or the key dates?" : "Hi, this is Millie, Joshua's assistant, calling.";
+      let hello = "Hi, this is Millie, Joshua's assistant, calling.";
+      const ownBrief = own && (await env.CONVOS.get(`brief:${params.CallSid}`));
+      if (ownBrief) {
+        // Open straight into the case: the first thing he hears is the most important update.
+        const first = "Start now: in two short sentences, greet Joshua by name and give the single most important current item from the brief.";
+        hello = await askClaude(env, ownerBriefPrompt(goal, (JSON.parse(ownBrief) as LiveBrief).text), [{ role: "user", content: first }]).catch(() => "Hi Joshua, it's Millie with your case brief. Ask me anything about it.");
+        await saveHistory(env, params.CallSid, [{ role: "user", content: first }, { role: "assistant", content: hello }]);
+      }
       return twiml(await listen(env, url.origin, `/voice/gather?goal=${encodeURIComponent(goal)}`, await speak(env, url.origin, hello), false, false, own));
     }
 
