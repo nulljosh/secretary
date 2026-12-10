@@ -85,7 +85,9 @@ const ORDER_RULES =
   "You already opened by saying you are Joshua's AI assistant calling to place an order, so go straight to the order when they answer. " +
   "Give the order one piece at a time and wait for them after each: the pizzas or items first, then any add-on, then the address, then the name and phone, then payment. Never more than two short sentences per reply. " +
   "Payment is at the door; never give or invent card numbers or other account details. " +
-  "Spell out the address and phone number slowly when asked. Before goodbye, have them read back the order, the address and the total, and check they match. " +
+  "Spell out the address and phone number slowly when asked. Mention payment by card at the door before they wrap up. " +
+  "To finish, read the order back yourself in one short sentence (items, address, payment), ask for the total once if they have not said it, then thank them and say goodbye. " +
+  "Never ask them to read anything back, and never repeat a question they already answered. Once they give a time, say thanks, or say goodbye, you say goodbye too. " +
   "If they cannot do it as written or the total is over the cap, do not improvise: say Joshua will call back, and say goodbye. ";
 
 // People Millie knows by number. Added to the prompt when they text or call.
