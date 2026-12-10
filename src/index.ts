@@ -19,7 +19,7 @@ export interface Env {
 import { transcriptSig, renderTranscript, cleanTranscript, renderInbox } from "./transcript.ts";
 import { isForget, forget, note } from "./memory.ts";
 import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
-import { outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
+import { isApprovedOrder, outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
 import { runTags, remembered } from "./extras.ts";
 import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief, openItems, matchItem, takeDone, tickItem, noteSettles } from "./cases.ts";
 import { askClaude, inboundPrompt } from "./ai.ts";
@@ -270,7 +270,9 @@ export default {
       const goal = url.searchParams.get("goal") ?? "";
       // Joshua's own brief call: Millie opens and leads, he can cut in any time.
       const own = params.To === env.OWNER_PHONE;
-      let hello = "Hi, this is Millie, Joshua's assistant, calling.";
+      let hello = isApprovedOrder(goal)
+        ? "Hi, this is Millie, Joshua's AI assistant. I'm calling to place an order for him."
+        : "Hi, this is Millie, Joshua's assistant, calling.";
       const ownBrief = own && (await env.CONVOS.get(`brief:${params.CallSid}`));
       if (ownBrief) {
         // Open straight into the case: the first thing he hears is the most important update.
