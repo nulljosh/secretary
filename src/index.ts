@@ -20,7 +20,7 @@ import { isForget, forget, note } from "./memory.ts";
 import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
 import { outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
 import { runTags, remembered } from "./extras.ts";
-import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief } from "./cases.ts";
+import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief, openItems, matchItem, takeDone, tickItem } from "./cases.ts";
 import { askClaude, inboundPrompt } from "./ai.ts";
 import { ownerPlanCommand, recordAnswer } from "./plan.ts";
 import { dial, startOutboundCall, transcriptUrl, sendSms, sendOutboundSms, notify, setQuiet, loadHistory, saveHistory } from "./outbound.ts";
@@ -45,7 +45,7 @@ async function placeBrief(env: Env, origin: string, p: { slot: number; lawyer: s
   const file = SLOTS[p.slot].file;
   const notes = await fetchNotes(env, p.slot);
   const keep = (sid: string, who: { name?: string; sub?: string }) =>
-    env.CONVOS.put(`brief:${sid}`, JSON.stringify({ slot: p.slot, text: withNotes(safeSummary(cases, p.slot, who), notes) } satisfies LiveBrief), { expirationTtl: 3600 });
+    env.CONVOS.put(`brief:${sid}`, JSON.stringify({ slot: p.slot, text: withNotes(safeSummary(cases, p.slot, who), notes), items: openItems(cases, p.slot) } satisfies LiveBrief), { expirationTtl: 3600 });
   // "me" calls Joshua's own phone (fixed in config, so it can't be redirected) to brief him.
   if (p.lawyer === "me") {
     const { data } = await dial(env, origin, env.OWNER_PHONE, p.goal);
@@ -317,8 +317,20 @@ export default {
       }
       // Brief calls: [NOTE: ...] goes to Temida's journal and into this call's brief, so Millie stops repeating what he corrected.
       if (brief) {
+        // [DONE: item] ticks it off in Temida (CASE-0001) and drops it from this call's list.
+        const d = takeDone(reply);
+        reply = d.reply;
+        const doneNotes: string[] = [];
+        for (const said of d.done) {
+          const hit = matchItem(brief.items ?? [], said);
+          const label = hit?.label ?? said;
+          if (hit) brief.items = (brief.items ?? []).filter((x) => x.i !== hit.i);
+          if (hit && brief.slot === 0) ctx.waitUntil(tickItem(env, hit.i).catch((e) => console.log("tick failed:", String(e))));
+          doneNotes.push(`Done, stop asking about it: ${label}`);
+        }
         const n = takeNotes(reply);
         reply = n.reply;
+        n.notes.push(...doneNotes);
         if (n.notes.length) {
           brief.text = withNotes(brief.text, n.notes);
           await env.CONVOS.put(`brief:${callSid}`, JSON.stringify(brief), { expirationTtl: 3600 });

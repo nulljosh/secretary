@@ -167,7 +167,52 @@ export async function fetchNotes(env: BriefEnv, slot: number): Promise<string[]>
 }
 
 // The live brief for one call: which case, and the text Millie works from (summary plus notes, newest kept).
-export type LiveBrief = { slot: number; text: string };
+export type LiveBrief = { slot: number; text: string; items?: { i: string; label: string }[] };
+
+// Open checklist items with their ids, so "I have those" can tick the right one.
+export function openItems(cases: Record<string, unknown>, slot: number): { i: string; label: string }[] {
+  const list = cases[`${SLOTS[slot].prefix}CHECKLIST`];
+  return (Array.isArray(list) ? (list as { i?: string; label?: string; done?: boolean }[]) : [])
+    .filter((c) => c && c.label && c.i !== undefined && !c.done)
+    .map((c) => ({ i: String(c.i), label: clip(c.label, 100) }));
+}
+
+// Millie names an item in her own words; match it to the list: exact, then contains, then most shared words.
+export function matchItem(items: { i: string; label: string }[], said: string): { i: string; label: string } | null {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const s = norm(said);
+  if (!s) return null;
+  const exact = items.find((x) => norm(x.label) === s);
+  if (exact) return exact;
+  const inside = items.filter((x) => norm(x.label).includes(s) || s.includes(norm(x.label)));
+  if (inside.length === 1) return inside[0];
+  const words = new Set(s.split(" ").filter((w) => w.length > 1));
+  let best: { i: string; label: string } | null = null, top = 0, tie = false;
+  for (const x of items) {
+    const lw = norm(x.label).split(" ").filter((w) => w.length > 1);
+    const score = lw.filter((w) => words.has(w)).length / Math.max(1, Math.min(lw.length, words.size));
+    if (score > top) (top = score), (best = x), (tie = false);
+    else if (score === top && score > 0) tie = true;
+  }
+  // A tie means Millie's words fit two items: tick neither rather than the wrong one.
+  return top >= 0.5 && !tie ? best : null;
+}
+
+export function takeDone(reply: string): { reply: string; done: string[] } {
+  const done: string[] = [];
+  const out = reply.replace(/\[DONE:\s*([^\]]+)\]/gi, (_, d: string) => (done.push(d.trim()), "")).replace(/\s{2,}/g, " ").trim();
+  return { reply: out, done };
+}
+
+// Tick an item in Temida. Only CASE-0001's list syncs through brief_checklist, so other cases get a note instead.
+export async function tickItem(env: BriefEnv, i: string): Promise<void> {
+  const r = await fetch(`${api(env)}/rest/brief_checklist?on_conflict=user_id,item_index`, {
+    method: "POST",
+    headers: { "x-read-key": env.BRIEF_READ_KEY ?? "", "User-Agent": "secretary", "content-type": "application/json", Prefer: "resolution=merge-duplicates" },
+    body: JSON.stringify({ item_index: Number(i), completed: true }),
+  });
+  if (!r.ok) throw new Error(`brief_checklist ${r.status}`);
+}
 
 export function withNotes(summary: string, notes: string[]): string {
   if (!notes.length) return summary;
