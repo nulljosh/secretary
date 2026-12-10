@@ -106,3 +106,11 @@ test("order calls give one piece at a time", async () => {
   const { outboundSystemPrompt } = await import("../src/prompts.ts");
   assert.match(outboundSystemPrompt("APPROVED ORDER: x"), /one piece at a time/);
 });
+
+test("order calls read back once and never loop on confirmation", async () => {
+  const { outboundSystemPrompt } = await import("../src/prompts.ts");
+  const p = outboundSystemPrompt("APPROVED ORDER: x");
+  assert.match(p, /read the order back yourself/);
+  assert.match(p, /Never ask them to read anything back/);
+  assert.doesNotMatch(p, /have them read back/);
+});
