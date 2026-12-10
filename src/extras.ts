@@ -59,12 +59,17 @@ export async function remembered(kv: KV): Promise<string[]> {
   }
 }
 
+import { pullTag } from "./cases.ts";
+
 // Swap Millie's tags for real answers. [REMEMBER: x] saves and disappears; [WEATHER] and [ASK: q] become spoken answers.
 export async function runTags(reply: string, kv: KV, fallback: (q: string) => Promise<string>): Promise<string> {
-  for (const m of reply.matchAll(/\[REMEMBER:\s*([^\]]+)\]/gi)) await remember(kv, m[1]);
-  reply = reply.replace(/\[REMEMBER:[^\]]*\]/gi, "");
-  if (/\[WEATHER\]/i.test(reply)) reply = reply.replace(/\[WEATHER\]/gi, await weather());
-  const ask = reply.match(/\[ASK:\s*([^\]]+)\]/i);
-  if (ask) reply = reply.replace(ask[0], await askSamantha(ask[1].trim(), fallback));
+  const rem = pullTag(reply, "REMEMBER");
+  for (const r of rem.values) await remember(kv, r);
+  reply = rem.reply;
+  // [WEATHER], or a bare upper case WEATHER when the model drops the brackets.
+  if (/\[WEATHER\]|\bWEATHER\b/.test(reply) || /\[weather\]/i.test(reply)) reply = reply.replace(/\[WEATHER\]|\bWEATHER\b/gi, "").trim() + " " + (await weather());
+  const ask = pullTag(reply, "ASK");
+  reply = ask.reply;
+  if (ask.values[0]) reply = `${reply} ${await askSamantha(ask.values[0], fallback)}`;
   return reply.replace(/\s{2,}/g, " ").trim();
 }

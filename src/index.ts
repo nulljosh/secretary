@@ -20,7 +20,7 @@ import { isForget, forget, note } from "./memory.ts";
 import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
 import { outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
 import { runTags, remembered } from "./extras.ts";
-import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief, openItems, matchItem, takeDone, tickItem } from "./cases.ts";
+import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief, openItems, matchItem, takeDone, tickItem, noteSettles } from "./cases.ts";
 import { askClaude, inboundPrompt } from "./ai.ts";
 import { ownerPlanCommand, recordAnswer } from "./plan.ts";
 import { dial, startOutboundCall, transcriptUrl, sendSms, sendOutboundSms, notify, setQuiet, loadHistory, saveHistory } from "./outbound.ts";
@@ -330,6 +330,13 @@ export default {
         }
         const n = takeNotes(reply);
         reply = n.reply;
+        // Safety net: "he has the discharge records" as a plain note still ticks the item it clearly names.
+        for (const note of n.notes) {
+          const hit = noteSettles(note) ? matchItem(brief.items ?? [], note) : null;
+          if (!hit) continue;
+          brief.items = (brief.items ?? []).filter((x) => x.i !== hit.i);
+          if (brief.slot === 0) ctx.waitUntil(tickItem(env, hit.i).catch((e) => console.log("tick failed:", String(e))));
+        }
         n.notes.push(...doneNotes);
         if (n.notes.length) {
           brief.text = withNotes(brief.text, n.notes);

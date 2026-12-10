@@ -118,3 +118,25 @@ test("done tags match the right open item", async () => {
   assert.equal(matchItem(items, "something unrelated"), null);
   assert.deepEqual(takeDone("Noted. [DONE: Pain journal] Next, the GP records."), { reply: "Noted. Next, the GP records.", done: ["Pain journal"] });
 });
+
+test("tags work with or without brackets; plain notes that settle an item count", async () => {
+  const { pullTag, takeDone, noteSettles, matchItem } = await import("../src/cases.ts");
+  const { runTags } = await import("../src/extras.ts");
+  assert.deepEqual(pullTag("REMEMBER: Buy milk.", "REMEMBER"), { reply: "", values: ["Buy milk."] });
+  assert.deepEqual(pullTag("Got it. REMEMBER: buy milk", "REMEMBER"), { reply: "Got it.", values: ["buy milk"] });
+  assert.deepEqual(pullTag("I remember: nothing", "REMEMBER"), { reply: "I remember: nothing", values: [] });
+  assert.deepEqual(takeDone("Noted. [done: Pain journal]").done, ["Pain journal"]);
+  assert.ok(noteSettles("Joshua confirmed he has the hospital discharge records."));
+  assert.ok(!noteSettles("The hearing moved to March."));
+  assert.equal(matchItem([{ i: "4", label: "Hospital discharge records" }, { i: "5", label: "Pain journal - daily entries" }], "Joshua confirmed he has the hospital discharge records.").i, "4");
+  const m = new Map(); const kv = { get: async (k) => m.get(k) ?? null, put: async (k, v) => void m.set(k, v) };
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ current: { temperature_2m: 8, weather_code: 3 }, daily: { temperature_2m_max: [11], temperature_2m_min: [4], precipitation_probability_max: [90] } }) });
+  assert.match(await runTags("WEATHER", kv, async () => ""), /8 degrees and cloudy/);
+  globalThis.fetch = real;
+});
+
+test("removing a tag leaves clean speech", async () => {
+  const { pullTag } = await import("../src/cases.ts");
+  assert.equal(pullTag("Noted. [DONE: x]. Next item.", "DONE").reply, "Noted. Next item.");
+});
