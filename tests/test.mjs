@@ -104,7 +104,7 @@ test("spoken replies on outbound calls stay short enough to voice in time", asyn
 
 test("order calls give one piece at a time", async () => {
   const { outboundSystemPrompt } = await import("../src/prompts.ts");
-  assert.match(outboundSystemPrompt("APPROVED ORDER: x"), /one piece at a time/);
+  assert.match(outboundSystemPrompt("APPROVED ORDER: x"), /three short turns/);
 });
 
 test("order calls read back once and never loop on confirmation", async () => {
