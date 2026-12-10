@@ -43,7 +43,8 @@ export function ownerBriefPrompt(goal: string, brief: string) {
     "You already greeted him and asked whether he wants open items or key dates first. If it is clearly someone else, say you'll call back later and say goodbye without sharing anything. " +
     "Then do what he asked: " + goal + ". This is spoken aloud: one or two short sentences per turn, under 200 characters, one fact at a time, then stop and let him ask. No lists, no line breaks. " +
     "He may interrupt; answer what he asks. Use only this brief, and if it doesn't say, tell him it isn't in your summary and to check Temida. " +
-    "Say goodbye when he's done. Brief: " + brief
+    "When he tells you something new or corrects the brief, say you've noted it and add [NOTE: the fact in one plain sentence]; it is saved to his Temida journal. " +
+    "His updates beat the brief: never bring up an item he has corrected again. Say goodbye when he's done. Brief: " + brief
   );
 }
 
@@ -51,7 +52,8 @@ export function outboundSystemPrompt(goal: string, brief?: string) {
   return (
     (brief
       ? "You are calling Joshua's lawyer about his case. First confirm you reached that lawyer or their office; if not, say Joshua will call back and say goodbye without sharing anything. " +
-        "Share only what the goal needs from this brief, never read it out whole, never guess beyond it, and for anything else say Joshua will follow up in writing. Case brief: " +
+        "Share only what the goal needs from this brief, never read it out whole, never guess beyond it, and for anything else say Joshua will follow up in writing. " +
+        "When the lawyer gives a new fact, date or next step, add [NOTE: it in one plain sentence]; it is saved for Joshua. Case brief: " +
         brief +
         " "
       : "") +

@@ -19,7 +19,7 @@ import { transcriptSig, renderTranscript, cleanTranscript, renderInbox } from ".
 import { isForget, forget, note } from "./memory.ts";
 import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
 import { outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
-import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS } from "./cases.ts";
+import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief } from "./cases.ts";
 import { askClaude, inboundPrompt } from "./ai.ts";
 import { ownerPlanCommand, recordAnswer } from "./plan.ts";
 import { dial, startOutboundCall, transcriptUrl, sendSms, sendOutboundSms, notify, setQuiet, loadHistory, saveHistory } from "./outbound.ts";
@@ -42,11 +42,14 @@ async function placeBrief(env: Env, origin: string, p: { slot: number; lawyer: s
     return "Couldn't read Temida, so no call was placed.";
   }
   const file = SLOTS[p.slot].file;
+  const notes = await fetchNotes(env, p.slot);
+  const keep = (sid: string, who: { name?: string; sub?: string }) =>
+    env.CONVOS.put(`brief:${sid}`, JSON.stringify({ slot: p.slot, text: withNotes(safeSummary(cases, p.slot, who), notes) } satisfies LiveBrief), { expirationTtl: 3600 });
   // "me" calls Joshua's own phone (fixed in config, so it can't be redirected) to brief him.
   if (p.lawyer === "me") {
     const { data } = await dial(env, origin, env.OWNER_PHONE, p.goal);
     if (!data.sid) return `Couldn't place the call: ${data.message ?? "unknown error"}`;
-    await env.CONVOS.put(`brief:${data.sid}`, safeSummary(cases, p.slot, { name: "Joshua" }), { expirationTtl: 3600 });
+    await keep(data.sid, { name: "Joshua" });
     return `Calling you about ${file} now.`;
   }
   const lawyer = findLawyer(lawyersOf(cases, p.slot), p.lawyer);
@@ -55,7 +58,7 @@ async function placeBrief(env: Env, origin: string, p: { slot: number; lawyer: s
   if (!to) return `${lawyer.name} has no phone number in Temida. No call placed.`;
   const { data } = await dial(env, origin, to, p.goal);
   if (!data.sid) return `Couldn't place the call: ${data.message ?? "unknown error"}`;
-  await env.CONVOS.put(`brief:${data.sid}`, safeSummary(cases, p.slot, lawyer), { expirationTtl: 3600 });
+  await keep(data.sid, lawyer);
   return `Calling ${lawyer.name} about ${file} now. Read along: ${data.live}`;
 }
 
@@ -293,15 +296,26 @@ export default {
         await saveHistory(env, callSid, history);
         return twiml((await speak(env, url.origin, "I need to wrap up here. I'll pass all of this to Joshua. Goodbye.")) + "<Hangup/>");
       }
-      const brief = goal && (await env.CONVOS.get(`brief:${callSid}`));
+      const briefRaw = goal && (await env.CONVOS.get(`brief:${callSid}`));
+      const brief: LiveBrief | null = briefRaw ? JSON.parse(briefRaw) : null;
       const toOwner = !!brief && params.To === env.OWNER_PHONE;
-      const system = goal ? (toOwner ? ownerBriefPrompt(goal, brief) : outboundSystemPrompt(goal, brief || undefined)) : (await inboundPrompt(env, true, params.From)) + (fr ? " The caller chose French: reply only in French." : "");
+      const system = goal ? (toOwner ? ownerBriefPrompt(goal, brief!.text) : outboundSystemPrompt(goal, brief?.text)) : (await inboundPrompt(env, true, params.From)) + (fr ? " The caller chose French: reply only in French." : "");
       let reply: string;
       try {
         reply = await askClaude(env, system, history);
       } catch (e) {
         console.log("voice reply failed:", String(e));
         return twiml(await speak(env, url.origin, "Sorry, I'm having trouble right now. I'll let Joshua know you called. Goodbye.") + "<Hangup/>");
+      }
+      // Brief calls: [NOTE: ...] goes to Temida's journal and into this call's brief, so Millie stops repeating what he corrected.
+      if (brief) {
+        const n = takeNotes(reply);
+        reply = n.reply;
+        if (n.notes.length) {
+          brief.text = withNotes(brief.text, n.notes);
+          await env.CONVOS.put(`brief:${callSid}`, JSON.stringify(brief), { expirationTtl: 3600 });
+          ctx.waitUntil(Promise.all(n.notes.map((x) => saveNote(env, brief.slot, x))).catch((e) => console.log("note save failed:", String(e))));
+        }
       }
       // Urgent: ring Joshua's cell from the Secretary number, with a heads-up text first so he knows why.
       // Quiet hours: an urgent inbound caller gets a message taken instead of a ring.

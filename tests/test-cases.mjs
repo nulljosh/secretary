@@ -73,3 +73,11 @@ test("brief me parses, and owner calls allow barge-in", async () => {
   assert.match(await listen({}, "https://x", "/g?goal=x", "<Say>Hi</Say>", false, false, true), /bargeIn="true"/);
   assert.match(await listen({}, "https://x", "/g?goal=x", "<Say>Hi</Say>", false), /bargeIn="false"/);
 });
+
+test("notes are pulled out of what Millie says and folded into the brief", async () => {
+  const { takeNotes, withNotes } = await import("../src/cases.ts");
+  assert.deepEqual(takeNotes("Got it, noted. [NOTE: No body cam footage exists.] Next item?"), { reply: "Got it, noted. Next item?", notes: ["No body cam footage exists."] });
+  assert.deepEqual(takeNotes("Okay."), { reply: "Okay.", notes: [] });
+  assert.equal(withNotes("S.", []), "S.");
+  assert.match(withNotes("S.", ["2026-12-10: No footage"]), /trust these over it: 2026-12-10: No footage\.$/);
+});
