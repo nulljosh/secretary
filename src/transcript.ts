@@ -26,6 +26,17 @@ export function cleanTranscript(history: { role: string; content: string }[]): {
   return out;
 }
 
+// A fixed summary when the other side never answered Millie's ask, so the AI can't invent a reply.
+// Millie's first real line is her ask; anything "them" says before it is a greeting or a recording.
+export function noReplySummary(history: { role: string; content: string }[]): string | null {
+  const lines = cleanTranscript(history);
+  const ask = lines.findIndex((l) => l.who === "millie");
+  if (ask < 0) return "No one answered, only a recording or hold. Nothing was ordered or confirmed.";
+  if (!lines.slice(ask + 1).some((l) => l.who === "them"))
+    return "They picked up, but the call ended before they answered Millie. Nothing was ordered or confirmed.";
+  return null;
+}
+
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 

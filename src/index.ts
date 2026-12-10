@@ -16,7 +16,7 @@ export interface Env {
   BRIEF_TRIGGER?: string; // bearer for POST /brief/me, which only calls OWNER_PHONE
 }
 
-import { transcriptSig, renderTranscript, cleanTranscript, renderInbox } from "./transcript.ts";
+import { transcriptSig, renderTranscript, cleanTranscript, renderInbox, noReplySummary } from "./transcript.ts";
 import { isForget, forget, note } from "./memory.ts";
 import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
 import { isApprovedOrder, outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
@@ -424,12 +424,15 @@ export default {
       const who = outbound ? `Call to ${params.To}` : `Call from ${params.From}`;
       // Outbound: report against the goal from the whole dialogue. Inbound: long calls become one line.
       const goal = outbound && (await env.CONVOS.get(`goal0:${params.CallSid}`));
-      if (goal && history.length) {
+      const silent = goal && history.length ? noReplySummary(history) : null;
+      if (silent) said = silent;
+      else if (goal && history.length) {
         const dialogue = cleanTranscript(history).map((m) => `${m.who === "millie" ? "Millie" : "Them"}: ${m.text}`).join("\n");
         try {
+          // The goal is left out on purpose: its facts leaked into summaries as things the store said.
           said = await askClaude(
             env,
-            `Joshua's assistant Millie made this call with the goal: ${goal}. In under 300 characters of plain text, tell Joshua ` +
+            "Joshua's assistant Millie made this phone call. In under 300 characters of plain text, tell Joshua " +
               "what they quoted or offered (keep every number), what was agreed if anything, and what he still has to do. Always in English. No dashes. " +
               "Report only what Them actually said in the dialogue. Never take a total, time or confirmation from the goal or from Millie's own lines. " +
               "If they never clearly confirmed, say plainly that nothing was confirmed and he should call to check.",
