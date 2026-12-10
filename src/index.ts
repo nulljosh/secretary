@@ -69,6 +69,20 @@ export function isGoodbye(reply: string) {
 }
 
 // ponytail: HMAC verify only, no timestamp/replay window — add if abuse shows up
+// Outbound replies are spoken, and a long one takes longer to voice than Twilio waits (the call dies with
+// "application error"). Keep whole sentences up to ~280 characters; replies with tags are left alone.
+export function spokenCap(reply: string, max = 280): string {
+  const flat = reply.replace(/\s+/g, " ").trim();
+  if (flat.length <= max || flat.includes("[")) return flat;
+  const sentences = flat.match(/[^.!?]+[.!?]+["')]*\s*/g) ?? [flat];
+  let out = "";
+  for (const x of sentences) {
+    if (out && (out + x).length > max) break;
+    out += x;
+  }
+  return out.trim().slice(0, max + 120);
+}
+
 export async function verifyTwilioSignature(req: Request, env: Env, url: string, params: Record<string, string>) {
   const signature = req.headers.get("x-twilio-signature");
   if (!signature) return false;
@@ -371,7 +385,7 @@ export default {
         );
       }
       const cb = !goal ? takeCallback(reply) : { reply, callback: null };
-      reply = cb.reply;
+      reply = goal ? spokenCap(cb.reply) : cb.reply;
       if (cb.callback) await notify(env, `Callback requested by ${params.From}: ${cb.callback.when}, about ${cb.callback.why}`);
       history.push({ role: "assistant", content: reply });
       await saveHistory(env, callSid, history);
@@ -416,7 +430,9 @@ export default {
           said = await askClaude(
             env,
             `Joshua's assistant Millie made this call with the goal: ${goal}. In under 300 characters of plain text, tell Joshua ` +
-              "what they quoted or offered (keep every number), what was agreed if anything, and what he still has to do. Always in English. No dashes.",
+              "what they quoted or offered (keep every number), what was agreed if anything, and what he still has to do. Always in English. No dashes. " +
+              "Report only what Them actually said in the dialogue. Never take a total, time or confirmation from the goal or from Millie's own lines. " +
+              "If they never clearly confirmed, say plainly that nothing was confirmed and he should call to check.",
             [{ role: "user", content: dialogue }]
           );
         } catch (e) {

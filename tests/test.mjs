@@ -88,3 +88,21 @@ test("call triggers take the main secret or the machine key, nothing else", asyn
   assert.ok(!triggerOk("Bearer undefined", { TRIGGER_SECRET: "main" }));
   assert.ok(!triggerOk("Bearer nope", env));
 });
+
+test("spoken replies on outbound calls stay short enough to voice in time", async () => {
+  const { spokenCap } = await import("../src/index.ts");
+  const long = "I'd like two medium pizzas with pepperoni and bacon. ".repeat(5) + "The address is 1 Main Street.\n\nThe name is Joshua. Could you confirm the total?";
+  const out = spokenCap(long);
+  assert.ok(out.length <= 280, out.length);
+  assert.match(out, /^I'd like two medium pizzas/);
+  assert.match(out, /[.!?]$/);
+  assert.ok(!out.includes("1 Main Street"));
+  assert.equal(spokenCap("Short and fine."), "Short and fine.");
+  const tagged = "x ".repeat(200) + "[TRANSFER]";
+  assert.ok(spokenCap(tagged).endsWith("[TRANSFER]"));
+});
+
+test("order calls give one piece at a time", async () => {
+  const { outboundSystemPrompt } = await import("../src/prompts.ts");
+  assert.match(outboundSystemPrompt("APPROVED ORDER: x"), /one piece at a time/);
+});
