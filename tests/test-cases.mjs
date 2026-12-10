@@ -104,3 +104,17 @@ test("tags: remember saves, weather and ask become answers", async () => {
   globalThis.fetch = realFetch;
   assert.equal(sky(0), "clear"); assert.equal(sky(61), "rainy"); assert.equal(sky(95), "stormy");
 });
+
+test("done tags match the right open item", async () => {
+  const { matchItem, takeDone, openItems } = await import("../src/cases.ts");
+  const items = openItems({ CHECKLIST: [
+    { i: "4", label: "Hospital discharge records" }, { i: "5", label: "Pain journal - daily entries" },
+    { i: "23", label: "Request GP pre-incident records - establish baseline" }, { i: "9", label: "Done one", done: true } ] }, 0);
+  assert.equal(items.length, 3);
+  assert.equal(matchItem(items, "Hospital discharge records").i, "4");
+  assert.equal(matchItem(items, "pain journal").i, "5");
+  assert.equal(matchItem(items, "daily pain journal entries").i, "5");
+  assert.equal(matchItem(items, "GP records").i, "23");
+  assert.equal(matchItem(items, "something unrelated"), null);
+  assert.deepEqual(takeDone("Noted. [DONE: Pain journal] Next, the GP records."), { reply: "Noted. Next, the GP records.", done: ["Pain journal"] });
+});

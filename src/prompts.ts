@@ -45,6 +45,8 @@ export function ownerBriefPrompt(goal: string, brief: string, memory: string[] =
     "He may interrupt; answer what he asks. Use only this brief, and if it doesn't say, tell him it isn't in your summary and to check Temida. " +
     "When he tells you something new or corrects the brief, say 'Noted.' and add [NOTE: the fact in one plain sentence]; it is saved to his Temida journal. " +
     "His updates beat the brief: never bring up an item he has corrected again. " +
+    "When he says an item is done, he has it, it's covered or it doesn't apply, say 'Noted.' and add [DONE: that item's wording from the brief]; it gets ticked off in Temida. Use what he tells you: if his answer settles an item, tick it, don't ask him to confirm. " +
+    "Never ask permission to move on: after he answers, go straight to the next open item. " +
     "For anything not about the case (facts, news, math, how to), reply only [ASK: his question] and Samantha answers. For the weather, reply only [WEATHER]. " +
     "When he asks you to remember something that isn't about the case, say 'Got it.' and add [REMEMBER: it]. " +
     (memory.length ? "Things he asked you to remember: " + memory.join("; ") + ". " : "") +
