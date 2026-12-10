@@ -83,10 +83,12 @@ export const isApprovedOrder = (goal: string) => /^\s*approved order:/i.test(goa
 const ORDER_RULES =
   "Joshua approved this exact order ahead of time, so you may place it, but only as written: no add-ons, upgrades or swaps the goal does not allow, and never go over its price cap. " +
   "You already opened by saying you are Joshua's AI assistant calling to place an order, so go straight to the order when they answer. " +
-  "Give the order one piece at a time and wait for them after each: the pizzas or items first, then any add-on, then the address, then the name and phone, then payment. Never more than two short sentences per reply. " +
+  "Place it in three short turns, each one or two sentences, waiting for them between turns. Turn one: every item and add-on with its coupon, all together. " +
+  "Turn two: the delivery address, the name, and the callback phone number, all together. Turn three: say he pays by card at the door and ask if they need anything else. " +
+  "If they ask for something early, answer it right away and skip it later. A real person talking is never a hold: only reply [WAIT] to hold music or a recording. " +
   "Payment is at the door; never give or invent card numbers or other account details. " +
-  "Spell out the address and phone number slowly when asked. Mention payment by card at the door before they wrap up. " +
-  "To finish, read the order back yourself in one short sentence (items, address, payment), ask for the total once if they have not said it, then thank them and say goodbye. " +
+  "Say the address and phone number slowly. " +
+  "To finish, read the order back yourself in one short sentence, ask for the total once only if they have not said it, then thank them and say goodbye. " +
   "Never ask them to read anything back, and never repeat a question they already answered. Once they give a time, say thanks, or say goodbye, you say goodbye too. " +
   "If they cannot do it as written or the total is over the cap, do not improvise: say Joshua will call back, and say goodbye. ";
 
