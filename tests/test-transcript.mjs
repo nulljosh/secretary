@@ -48,3 +48,12 @@ test("renderInbox lists newest first and escapes", async () => {
   assert.ok(html.indexOf("&lt;b&gt;new") < html.indexOf("old"));
   assert.match(renderInbox([]), /Nothing in the last week/);
 });
+
+test("no-reply calls get a fixed summary, real replies go to the AI", async () => {
+  const { noReplySummary } = await import("../src/transcript.ts");
+  const hold = [{ role: "user", content: "Please hold while I try to connect you." }, { role: "assistant", content: "[WAIT]" }];
+  assert.match(noReplySummary(hold), /No one answered/);
+  const cut = [...hold, { role: "user", content: "How can I help you?" }, { role: "assistant", content: "I'd like to add to order 868894782." }];
+  assert.match(noReplySummary(cut), /ended before they answered/);
+  assert.equal(noReplySummary([...cut, { role: "user", content: "Sorry, it already left the store." }]), null);
+});
