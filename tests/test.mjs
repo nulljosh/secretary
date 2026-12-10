@@ -65,3 +65,26 @@ test("French calls switch recognition language and model", async () => {
   assert.match(await listen({}, "https://x", "/voice/gather", "", true), /input="speech dtmf" numDigits="1"/);
   assert.match(twiml, /toujours là/);
 });
+
+test("only an APPROVED ORDER goal lets Millie buy, and she owns up to being an AI", async () => {
+  const { outboundSystemPrompt, isApprovedOrder } = await import("../src/prompts.ts");
+  const plain = outboundSystemPrompt("cancel the gym membership");
+  assert.match(plain, /Never invent account details or agree to any purchase/);
+  assert.match(plain, /honestly that you are Joshua's AI assistant/);
+  const order = outboundSystemPrompt("APPROVED ORDER: two medium pizzas, cap $30");
+  assert.doesNotMatch(order, /agree to any purchase/);
+  assert.match(order, /approved this exact order/);
+  assert.match(order, /never give or invent card numbers/);
+  assert.ok(isApprovedOrder("  approved order: x"));
+  assert.ok(!isApprovedOrder("please do an approved order: x"));
+});
+
+test("call triggers take the main secret or the machine key, nothing else", async () => {
+  const { triggerOk } = await import("../src/outbound.ts");
+  const env = { TRIGGER_SECRET: "main", MACHINE_TRIGGER: "imac" };
+  assert.ok(triggerOk("Bearer main", env));
+  assert.ok(triggerOk("Bearer imac", env));
+  assert.ok(!triggerOk("Bearer ", env));
+  assert.ok(!triggerOk("Bearer undefined", { TRIGGER_SECRET: "main" }));
+  assert.ok(!triggerOk("Bearer nope", env));
+});

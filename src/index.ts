@@ -9,6 +9,7 @@ export interface Env {
   TWILIO_ACCOUNT_SID: string;
   TWILIO_PHONE_NUMBER: string;
   TRIGGER_SECRET: string;
+  MACHINE_TRIGGER?: string;
   OWNER_PHONE: string;
   BRIEF_READ_KEY?: string; // jaybulb-api key that can only GET Joshua's Temida brief_data
   BRIEF_API?: string;

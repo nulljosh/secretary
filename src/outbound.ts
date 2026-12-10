@@ -32,9 +32,13 @@ export async function dial(env: Env, origin: string, to: string, goal: string) {
   return { res, data };
 }
 
+// TRIGGER_SECRET, or a second machine's own key (MACHINE_TRIGGER), so a new Mac never needs the main secret rotated.
+export const triggerOk = (auth: string, env: Pick<Env, "TRIGGER_SECRET" | "MACHINE_TRIGGER">) =>
+  [env.TRIGGER_SECRET, env.MACHINE_TRIGGER].some((k) => !!k && auth === `Bearer ${k}`);
+
 export async function startOutboundCall(req: Request, env: Env): Promise<Response> {
   const auth = req.headers.get("authorization") ?? "";
-  if (auth !== `Bearer ${env.TRIGGER_SECRET}`) return new Response("unauthorized", { status: 401 });
+  if (!triggerOk(auth, env)) return new Response("unauthorized", { status: 401 });
 
   let to: string, goal: string;
   try {
@@ -67,7 +71,7 @@ export async function sendSms(env: Env, to: string, text: string) {
 
 export async function sendOutboundSms(req: Request, env: Env): Promise<Response> {
   const auth = req.headers.get("authorization") ?? "";
-  if (auth !== `Bearer ${env.TRIGGER_SECRET}`) return new Response("unauthorized", { status: 401 });
+  if (!triggerOk(auth, env)) return new Response("unauthorized", { status: 401 });
 
   let to: string, text: string;
   try {
