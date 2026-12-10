@@ -1,45 +1,49 @@
-/* Secretary landing tokens. Neutral paper and ink like Plank and Keyrate; the blue is the one colour Secretary owns.
-   Capsule controls and 28 point cards come from the shared system. */
+/* Secretary landing tokens, on Joshua Tree's system: Tree Sans (Inter 4.1, OFL), the same type scale on a 4 px grid,
+   the same spacing steps, a glass pill nav and 14 px cards. Secretary keeps cool neutrals and its own blue. */
+@font-face { font-family: "Tree Sans"; src: url(fonts/TreeSans-Regular.woff2) format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Tree Sans"; src: url(fonts/TreeSans-Medium.woff2) format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Tree Sans"; src: url(fonts/TreeSans-SemiBold.woff2) format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Tree Sans"; src: url(fonts/TreeSans-Bold.woff2) format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Tree Sans Display"; src: url(fonts/TreeSansDisplay-SemiBold.woff2) format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Tree Sans Display"; src: url(fonts/TreeSansDisplay-Bold.woff2) format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+
 :root {
-  --accent: #0847c4;          /* links, the highlighted word, focus; AA on paper */
-  --btn: #1a1a1a;             /* solid capsule, white label */
-  --frame: #0847c4;           /* the thin frame down the window edges */
-  --band: #0847c4;            /* the one full-bleed blue slab */
-  --band-sub: #d6e0fa;        /* secondary text on the band, AA */
-  --band-line: rgba(255, 255, 255, .22);
-  --ring: color-mix(in srgb, var(--accent) 30%, transparent);
-  --bg: #fafafa;
-  --surface: #f0f0f0;
-  --line: #e0e0e0;
-  --text: #1a1a1a;
-  --sub: rgba(26, 26, 26, .66);
-
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color-scheme: light dark;
+  --font: "Tree Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display: "Tree Sans Display", "Tree Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
-  --size-body: 17px;
-  --size-footnote: 13px;
 
-  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --sp-7: 48px; --sp-8: 64px; --sp-9: 96px;
-  --wrap: 1120px;
-  --control: 48px;
-  --r-card: 28px;
-  --r-group: 20px;
-  --r-pill: 999px;
-  --r-icon: 22.5%;
-  --motion: .2s ease;
+  --t11: 11px; --lh11: 16px;
+  --t13: 13px; --lh13: 20px;
+  --t15: 15px; --lh15: 20px;
+  --t17: 17px; --lh17: 24px;
+  --t22: 22px; --lh22: 32px;
+  --t28: 28px; --lh28: 40px;
+  --t36: 36px; --lh36: 48px;
+  --t48: 48px; --lh48: 64px;
+  --t64: 64px; --lh64: 84px;
+  --s4: 4px; --s8: 8px; --s12: 12px; --s16: 16px; --s24: 24px; --s32: 32px; --s48: 48px; --s64: 64px; --s96: 96px;
+
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --border: #dcdfe5;
+  --fg: #16181d;
+  --sub: #5d636e;
+  --accent: #0847c4;
+
+  /* names hero.css reads */
+  --text: var(--fg);
+  --surface: var(--card);
+  --line: var(--border);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --bg: #0f1013;
+    --card: #181a1f;
+    --border: #2b2e35;
+    --fg: #eef0f3;
+    --sub: #9aa0ab;
     --accent: #6f9dff;
-    --btn: #1f55e0;
-    --frame: #1f55e0;
-    --band: #0a33b5;
-    --band-sub: #c9d6fb;
-    --bg: #111110;
-    --surface: #1c1b19;
-    --line: #2c2a27;
-    --text: #f2f2f0;
-    --sub: rgba(242, 242, 240, .66);
   }
 }

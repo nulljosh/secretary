@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Secretary. A phone number that answers for you.</title>
 <meta name="description" content="Secretary picks up your calls, answers your texts, and sends you every message. A real phone number with an AI on the other end.">
-<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1013" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Secretary">
 <meta property="og:title" content="Secretary. A phone number that answers for you.">
@@ -18,6 +18,8 @@
 <link rel="canonical" href="https://secretary.jaybulb.com/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/TreeSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/TreeSansDisplay-Bold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="landing.css">
 <link rel="stylesheet" href="hero.css">
@@ -25,23 +27,24 @@
 <script src="hero.js" defer></script>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
+<nav class="localnav" aria-label="Secretary">
+  <div class="pill">
+    <a class="localnav-brand" href="#top" aria-label="Secretary home"><img src="icon.svg" alt="" width="22" height="22"><span>Secretary</span></a>
+    <a class="localnav-link" href="#features">Features</a>
+    <a class="localnav-link" href="#pages">Pages</a>
+    <a class="localnav-link" href="#specs">Specs</a>
+    <a class="localnav-cta" href="tel:+16042621424">Call it</a>
+  </div>
+</nav>
 
-<header class="nav" aria-label="Site">
-  <a class="nav-brand" href="#top" aria-label="Secretary home"><img src="icon.svg" alt="" width="28" height="28"><span>Secretary</span></a>
-  <nav class="nav-links" aria-label="Main">
-    <a href="#features">Features</a>
-    <a href="#how">How it works</a>
-    <a href="sms:+16042621424">Text it</a>
-  </nav>
-  <a class="btn btn-solid" href="tel:+16042621424">Call it</a>
-</header>
-
-<main id="top">
-<section class="hero" id="hero">
+<main id="main">
+<span id="top"></span>
+<header class="hero" id="hero">
   <div class="backdrop" aria-hidden="true" inert><div class="ground" id="board"></div></div>
   <div class="sky" id="sky" aria-hidden="true" inert></div>
   <div class="wrap center hero-copy">
-    <p class="label">Secretary, a phone line</p>
+    <p class="eyebrow"><span class="prompt">millie@secretary %</span>A phone line</p>
     <h1 class="hero-h1">Your phone, <em>answered.</em></h1>
     <p class="lead">Calls picked up. Texts answered. Every message on your phone.</p>
     <div class="cta">
@@ -50,58 +53,78 @@
     </div>
     <p class="readout" aria-hidden="true"><span class="cmd" id="rCmd">call +1 604 262 1424</span><span class="said" id="rSaid"></span></p>
   </div>
-</section>
+</header>
 
-<section class="band" id="features">
-  <div class="band-head reveal">
-    <p class="label">What it does</p>
-    <h2>Every message, on your phone</h2>
-    <p>Nobody gets voicemail. Whoever calls or texts gets an answer, and you get what they said.</p>
-  </div>
-  <div class="facts">
-    <div class="fact"><b>2 s</b><span>to a text reply</span></div>
-    <div class="fact"><b>30 days</b><span>a note on each caller</span></div>
-    <div class="fact"><b>3</b><span>AIs behind the line, so it never goes dead</span></div>
-    <div class="fact"><b>EN, FR</b><span>press 9 or say "français"</span></div>
-  </div>
-  <div class="cells">
-    <article class="cell reveal"><p class="label">Calls</p><h3>Picks up calls</h3><p>A natural voice answers, listens, and talks until the caller is done. When they hang up, you get a text with what they said.</p></article>
-    <article class="cell reveal"><p class="label">Texts</p><h3>Answers texts</h3><p>A short, friendly reply in a second or two. The message reaches you first, so you get it even if the AI is down.</p></article>
-    <article class="cell reveal"><p class="label">Outbound</p><h3>Calls for you</h3><p>Text it "call" with a number and a goal, like getting a phone bill down. It dials, waits on hold, works the phone menu, and rings you in only when they need your PIN.</p></article>
-    <article class="cell reveal"><p class="label">Transcripts</p><h3>Read along</h3><p>Every call has a private transcript, live while it runs. Text "inbox" for the whole week in one page.</p></article>
-    <article class="cell reveal"><p class="label">Memory</p><h3>Knows who's calling</h3><p>A short note per caller for 30 days, so returning people don't start over. Callbacks come to you as one line with the time and the reason.</p></article>
-    <article class="cell reveal"><p class="label">Quiet</p><h3>Quiet hours</h3><p>Text "quiet on" and nothing rings you. Text "quiet off" and everything arrives as one digest.</p></article>
-    <article class="cell reveal"><p class="label">Bilingual</p><h3>English and French</h3><p>Callers press 9 or say "français" to switch. Texts are answered in whatever language they arrive in.</p></article>
-    <article class="cell reveal"><p class="label">Honest</p><h3>Never makes things up</h3><p>It does not know your calendar or your email, and says so instead of guessing.</p></article>
-    <article class="cell reveal"><p class="label">Free</p><h3>Free AI underneath</h3><p>Claude when it has credit, then free Gemini, then Workers AI. The line never goes dead.</p></article>
-    <article class="cell reveal"><p class="label">Private</p><h3>Only Twilio gets in</h3><p>Every request is signed by Twilio and checked. Spoofed caller IDs are turned away and you can block any number.</p></article>
-    <article class="cell reveal"><p class="label">Capped</p><h3>Can't be run up</h3><p>Each stranger gets 30 texts and 5 calls a day, so nobody can run up the bill.</p></article>
+<section class="facts" aria-label="At a glance">
+  <div class="facts-row">
+    <div class="fact"><strong>2 s</strong><span class="label">to a text reply</span></div>
+    <div class="fact"><strong>30 days</strong><span class="label">a note per caller</span></div>
+    <div class="fact"><strong>3</strong><span class="label">AIs behind the line</span></div>
+    <div class="fact"><strong>EN, FR</strong><span class="label">press 9 for French</span></div>
   </div>
 </section>
 
-<section class="sec shots" id="see">
-  <div class="wrap center">
-    <div class="reveal">
-      <p class="label">The pages it sends you</p>
-      <h2>See what <em>they said</em></h2>
-      <p class="body">Every call gets a private transcript, and "inbox" gives you the week on one page. These are the real pages.</p>
-    </div>
-    <div class="shot-row">
-      <figure class="reveal"><picture><source media="(prefers-color-scheme: dark)" srcset="shots/transcript-dark.png"><img src="shots/transcript.png" alt="The call transcript page: the caller's message from Fraser Valley Plumbing, then Millie's reply." width="780" height="500" loading="lazy"></picture><figcaption>A call transcript. Millie's reply here is an example.</figcaption></figure>
-      <figure class="reveal"><picture><source media="(prefers-color-scheme: dark)" srcset="shots/inbox-dark.png"><img src="shots/inbox.png" alt="The inbox page: one row for the call from Fraser Valley Plumbing with the time and what was said." width="780" height="340" loading="lazy"></picture><figcaption>Text "inbox" and the week lands on one page.</figcaption></figure>
-    </div>
+<section class="app-features" id="features" aria-label="What it does">
+  <p class="label reveal">What it does</p>
+  <h2 class="reveal">Every message, <em>on your phone</em></h2>
+  <p class="sub reveal">Nobody gets voicemail. Whoever calls or texts gets an answer, and you get what they said.</p>
+  <div class="tile-grid">
+      <article class="tile reveal"><div class="tile-body"><p class="label">Calls</p><h3>Picks up calls</h3><p>A natural voice answers, listens, and talks until the caller is done. When they hang up, you get a text with what they said.</p></div></article>
+      <article class="tile reveal"><div class="tile-body"><p class="label">Texts</p><h3>Answers texts</h3><p>A short, friendly reply in a second or two. The message reaches you first, so you get it even if the AI is down.</p></div></article>
+      <article class="tile reveal"><div class="tile-body"><p class="label">Outbound</p><h3>Calls for you</h3><p>Text it "call" with a number and a goal, like getting a phone bill down. It dials, waits on hold, works the phone menu, and rings you in only when they need your PIN.</p></div></article>
+      <article class="tile reveal"><div class="tile-body"><p class="label">Transcripts</p><h3>Read along</h3><p>Every call has a private transcript, live while it runs. Text "inbox" for the whole week in one page.</p></div></article>
+      <article class="tile reveal"><div class="tile-body"><p class="label">Memory</p><h3>Knows who's calling</h3><p>A short note per caller for 30 days, so returning people don't start over. Callbacks come to you as one line with the time and the reason.</p></div></article>
+      <article class="tile reveal"><div class="tile-body"><p class="label">Quiet</p><h3>Quiet hours</h3><p>Text "quiet on" and nothing rings you. Text "quiet off" and everything arrives as one digest.</p></div></article>
+      <article class="tile reveal"><div class="tile-body"><p class="label">Plans</p><h3>Asks everyone at once</h3><p>Text "plan" with a few names and a question. Millie asks each of them and texts you the roundup.</p></div></article>
+      <article class="tile reveal"><div class="tile-body"><p class="label">Bilingual</p><h3>English and French</h3><p>Callers press 9 or say "français" to switch. Texts are answered in whatever language they arrive in.</p></div></article>
+      <article class="tile reveal"><div class="tile-body"><p class="label">Honest</p><h3>Never makes things up</h3><p>It does not know your calendar or your email, and says so instead of guessing.</p></div></article>
   </div>
 </section>
 
-<section class="sec" id="how">
-  <div class="wrap center">
-    <div class="reveal">
-      <p class="label">Built on Twilio and Cloudflare</p>
-      <h2>One command, <em>one call</em></h2>
-      <p class="body">Twilio holds the number and the voice. A Cloudflare Worker decides what to say. Sending it on a call is one request.</p>
-    </div>
-    <div class="stage reveal">
-      <figure class="term" aria-label="Starting an outbound call">
+<section class="app-features" id="pages" aria-label="The pages it sends you">
+  <p class="label reveal">The pages it sends you</p>
+  <h2 class="reveal">See what <em>they said</em></h2>
+  <p class="sub reveal">Every call gets a private transcript, and "inbox" gives you the week on one page. These are the real pages.</p>
+  <div class="tile-grid two">
+      <figure class="tile reveal"><picture><source media="(prefers-color-scheme: dark)" srcset="shots/transcript-dark.png"><img src="shots/transcript.png" alt="The call transcript page: the caller's message from Fraser Valley Plumbing, then Millie's reply." width="780" height="500" loading="lazy"></picture><figcaption>A call transcript. Millie's reply here is an example.</figcaption></figure>
+      <figure class="tile reveal"><picture><source media="(prefers-color-scheme: dark)" srcset="shots/inbox-dark.png"><img src="shots/inbox.png" alt="The inbox page: one row for the call from Fraser Valley Plumbing with the time and what was said." width="780" height="340" loading="lazy"></picture><figcaption>Text "inbox" and the week lands on one page.</figcaption></figure>
+  </div>
+</section>
+
+<section class="app-features" id="film" aria-label="The film">
+  <p class="label reveal">The film</p>
+  <h2 class="reveal">Every call, <em>answered</em></h2>
+  <p class="sub reveal">Twenty seconds on what happens when someone rings.</p>
+  <video class="film-video reveal" src="ad.mp4" poster="ad-poster.jpg" controls playsinline preload="none" width="1920" height="1080"></video>
+</section>
+
+<section class="specs reveal" id="specs" aria-label="Tech specs">
+  <p class="label">Built on Twilio and Cloudflare</p>
+  <h2>Tech specs</h2>
+  <p class="sub">Twilio holds the number and the voice. One Cloudflare Worker decides what to say.</p>
+  <div class="spec-list">
+    <details class="spec" open>
+      <summary>The line</summary>
+      <div class="spec-body"><dl class="spec-dl">
+        <div><dt>Number</dt><dd>+1 604 262 1424, Vancouver</dd></div>
+        <div><dt>Carries</dt><dd>Calls and texts, through Twilio</dd></div>
+        <div><dt>Languages</dt><dd>English and French</dd></div>
+        <div><dt>Voice</dt><dd>ElevenLabs, with Amazon Polly as the fallback</dd></div>
+      </dl></div>
+    </details>
+    <details class="spec">
+      <summary>The brain</summary>
+      <div class="spec-body"><dl class="spec-dl">
+        <div><dt>First</dt><dd>Anthropic Claude, while it has credit</dd></div>
+        <div><dt>Then</dt><dd>Two free Google Gemini models, each with its own limit</dd></div>
+        <div><dt>Last</dt><dd>Cloudflare Workers AI, so the line never goes dead</dd></div>
+        <div><dt>Replies</dt><dd>One or two sentences, plain text, never invents facts</dd></div>
+      </dl></div>
+    </details>
+    <details class="spec">
+      <summary>Calling out</summary>
+      <div class="spec-body">
+        <figure class="term" aria-label="Starting an outbound call">
 <pre><span class="dim">$</span> curl -X POST secretary.jaybulb.com/call/start \
     -H "Authorization: Bearer $TRIGGER" \
     -d '{"to":"+18005551234",
@@ -111,36 +134,59 @@
 <span class="dim">then</span>     it dials, talks, and texts you the outcome</pre>
         <figcaption>What starts an outbound call.</figcaption>
       </figure>
-    </div>
+      </div>
+    </details>
+    <details class="spec">
+      <summary>Safety and limits</summary>
+      <div class="spec-body"><dl class="spec-dl">
+        <div><dt>Signed</dt><dd>Every request is signed by Twilio and checked</dd></div>
+        <div><dt>Caller ID</dt><dd>Spoofed numbers are turned away</dd></div>
+        <div><dt>Caps</dt><dd>30 texts and 5 calls a day for each stranger</dd></div>
+        <div><dt>Blocking</dt><dd>Any number, by text, at any time</dd></div>
+      </dl></div>
+    </details>
+    <details class="spec">
+      <summary>What it keeps</summary>
+      <div class="spec-body"><dl class="spec-dl">
+        <div><dt>Thread</dt><dd>One hour</dd></div>
+        <div><dt>Caller note</dt><dd>30 days, or until they text FORGET ME</dd></div>
+        <div><dt>Transcripts</dt><dd>Seven days, at a private link</dd></div>
+        <div><dt>Audio</dt><dd>Calls are never recorded</dd></div>
+        <div><dt>More</dt><dd><a href="privacy">The privacy page</a></dd></div>
+      </dl></div>
+    </details>
   </div>
 </section>
 
-<section class="sec film" id="film">
-  <div class="wrap center">
-    <p class="label reveal">The film</p>
-    <h2 class="reveal">Every call, <em>answered</em></h2>
-    <video class="film-video reveal" src="ad.mp4" poster="ad-poster.jpg" controls playsinline preload="none" width="1920" height="1080"></video>
-  </div>
-</section>
-
-<section class="sec plats" id="get">
-  <div class="wrap center">
-    <p class="label reveal">Try it</p>
-    <h2 class="reveal">Call it <em>now</em></h2>
-    <p class="body reveal">It is a real number. Say anything, then hang up.</p>
-    <div class="plat-row">
-      <div class="reveal"><small>Vancouver, Canada</small><b>+1 604 262 1424</b><p>Calls and texts. Standard rates from your carrier.</p><a class="btn btn-solid" href="tel:+16042621424">Call Secretary</a></div>
-    </div>
+<section class="app-features try" id="get" aria-label="Try it">
+  <p class="label reveal">Try it</p>
+  <h2 class="reveal">Call it <em>now</em></h2>
+  <p class="sub reveal">It is a real number. Say anything, then hang up.</p>
+  <div class="try-card reveal">
+    <span class="label">Vancouver, Canada</span>
+    <strong>+1 604 262 1424</strong>
+    <p>Calls and texts. Standard rates from your carrier.</p>
+    <div class="cta"><a class="btn btn-solid" href="tel:+16042621424">Call Secretary</a><a class="btn btn-ghost" href="sms:+16042621424">Text it</a></div>
   </div>
 </section>
 </main>
 
-<footer class="foot" id="footer">
-  <nav class="foot-links" aria-label="Footer">
-    <a href="tel:+16042621424">Call</a><a href="sms:+16042621424">Text</a><a href="#features">Features</a><a href="#how">How it works</a><a href="https://github.com/nulljosh/secretary">Source</a><a href="mailto:trommatic@icloud.com?subject=Secretary">Feedback</a><a href="https://jaybulb.com">More apps</a><a href="#top">Back to top</a>
+<footer>
+  <section class="grain-zone" aria-label="About Secretary">
+    <div class="seal"><img src="icon.svg" alt="" width="96" height="96"></div>
+    <div class="foot-story">
+      <h2>Nobody gets voicemail.</h2>
+      <p class="closing">Secretary is one phone number with Millie on the other end. She picks up, answers, takes the message and texts it to Joshua, in English or French, any hour.</p>
+      <div class="keys" aria-hidden="true"><span>+1</span><span>6</span><span>0</span><span>4</span><span>2</span><span>6</span><span>2</span><span>1</span><span>4</span><span>2</span><span>4</span></div>
+    </div>
+  </section>
+  <nav class="foot-dir" aria-label="Footer">
+    <div class="foot-col"><h3>Reach it</h3><ul><li><a href="tel:+16042621424">Call</a></li><li><a href="sms:+16042621424">Text</a></li></ul></div>
+    <div class="foot-col"><h3>Explore</h3><ul><li><a href="#features">Features</a></li><li><a href="#pages">Pages</a></li><li><a href="#specs">Tech specs</a></li><li><a href="#film">Film</a></li></ul></div>
+    <div class="foot-col"><h3>Project</h3><ul><li><a href="https://github.com/nulljosh/secretary">Source</a></li><li><a href="privacy">Privacy</a></li><li><a href="mailto:info@jaybulb.com?subject=Secretary">Feedback</a></li></ul></div>
+    <div class="foot-col"><h3>Jaybulb</h3><ul><li><a href="https://jaybulb.com">More apps</a></li><li><a href="https://joshuatree.jaybulb.com">Joshua Tree</a></li></ul></div>
   </nav>
-  <div class="keys" aria-hidden="true"><span>+1</span><span>6</span><span>0</span><span>4</span><span>2</span><span>6</span><span>2</span><span>1</span><span>4</span><span>2</span><span>4</span></div>
-  <p class="legal">&copy; 2026 Joshua Trommel &middot; MIT License &middot; <a href="privacy">Privacy</a></p>
+  <div class="sheet-rule"><span>&copy; 2026 Joshua Trommel &middot; MIT License</span><a href="#top">Back to top</a></div>
 </footer>
 </body>
 </html>

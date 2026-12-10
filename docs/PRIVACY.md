@@ -34,4 +34,4 @@ Text STOP and Twilio stops all texts from this number to you. Text START to undo
 Secretary isn't aimed at children under 13 and doesn't knowingly collect anything from them.
 
 ## Contact
-Questions or deletion requests: trommatic@icloud.com
+Questions or deletion requests: info@jaybulb.com
