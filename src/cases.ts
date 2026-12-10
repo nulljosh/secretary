@@ -119,3 +119,41 @@ export function newCode(): string {
   const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
   return String(n).padStart(6, "0");
 }
+
+// Notes Millie saves to Joshua's Temida journal (add only; the key can't change or delete anything).
+// Tagged "CASE-000N Millie note:" so the next brief reads back only these, never the rest of his journal.
+const noteTag = (slot: number) => `${SLOTS[slot].file} Millie note:`;
+
+export function takeNotes(reply: string): { reply: string; notes: string[] } {
+  const notes: string[] = [];
+  const out = reply.replace(/\[NOTE:\s*([^\]]+)\]/gi, (_, n: string) => (notes.push(clip(n, 300)), "")).replace(/\s{2,}/g, " ").trim();
+  return { reply: out, notes: notes.filter(Boolean) };
+}
+
+type BriefEnv = { BRIEF_READ_KEY?: string; BRIEF_API?: string };
+const api = (env: BriefEnv) => env.BRIEF_API ?? "https://api.jaybulb.com";
+
+export async function saveNote(env: BriefEnv, slot: number, note: string): Promise<void> {
+  const r = await fetch(`${api(env)}/rest/brief_journal`, {
+    method: "POST",
+    headers: { "x-read-key": env.BRIEF_READ_KEY ?? "", "User-Agent": "secretary", "content-type": "application/json" },
+    body: JSON.stringify({ date: new Date().toISOString().slice(0, 10), text: `${noteTag(slot)} ${clip(note, 300)}` }),
+  });
+  if (!r.ok) throw new Error(`brief_journal ${r.status}`);
+}
+
+export async function fetchNotes(env: BriefEnv, slot: number): Promise<string[]> {
+  const q = new URLSearchParams({ text: `like.${noteTag(slot)}*`, select: "date,text", order: "created_at.desc", limit: "12" });
+  const r = await fetch(`${api(env)}/rest/brief_journal?${q}`, { headers: { "x-read-key": env.BRIEF_READ_KEY ?? "", "User-Agent": "secretary" } });
+  if (!r.ok) return [];
+  const rows = await r.json<{ date: string; text: string }[]>();
+  return rows.map((n) => `${n.date}: ${n.text.slice(noteTag(slot).length).trim()}`);
+}
+
+// The live brief for one call: which case, and the text Millie works from (summary plus notes, newest kept).
+export type LiveBrief = { slot: number; text: string };
+
+export function withNotes(summary: string, notes: string[]): string {
+  if (!notes.length) return summary;
+  return `${summary} Updates from Joshua, newer than everything above, trust these over it: ${notes.join("; ")}.`.slice(0, 2400);
+}

@@ -20,7 +20,7 @@ Secretary is the phone number +1 604 262 1424, answered by an AI on Joshua Tromm
 - A count of how many times your number reached Secretary today: one day. It stops spam.
 - If Joshua blocks a number, the block stays until he removes it.
 - Calls are never recorded as audio.
-- When Joshua has the assistant call his own lawyer, it reads a short summary of his case (dates and open to-dos only) from his account, read only, after he confirms with a one-time code. That summary is kept for the length of the call, then deleted. Callers who reach Secretary never hear it.
+- When Joshua has the assistant call his own lawyer, it reads a short summary of his case (dates and open to-dos only) from his account after he confirms with a one-time code, and adds anything new he or his lawyer says as a note in his own case journal. It can never change or delete his case. The summary is kept for the length of the call, then deleted. Callers who reach Secretary never hear it.
 
 ## The website
 secretary.jaybulb.com has no cookies, no analytics and no tracking. Cloudflare, which runs it, may keep standard request logs under its own policy.
