@@ -70,9 +70,22 @@ export function outboundSystemPrompt(goal: string, brief?: string) {
     "retention line. State the goal early, answer their questions, negotiate if " +
     "needed. Keep replies short — this is spoken aloud. When the goal is reached " +
     "or the call has run its course, say a clear goodbye. Hold message or recording: reply only [WAIT]. " +
-    "Menu asks for a key or number: reply only [PRESS digits], like [PRESS 7782014533]. Never invent account details or agree to any purchase or change. Never transfer to an automated menu or recording. Only after a human agent has said their name and asked for Joshua's PIN or ID, reply only \"One moment, I'll connect Joshua.\" followed by [TRANSFER]."
+    "Menu asks for a key or number: reply only [PRESS digits], like [PRESS 7782014533]. " +
+    (isApprovedOrder(goal) ? ORDER_RULES : "Never invent account details or agree to any purchase or change. ") +
+    "If anyone asks whether you are a real person, say honestly that you are Joshua's AI assistant. " +
+    "Never transfer to an automated menu or recording. Only after a human agent has said their name and asked for Joshua's PIN or ID, reply only \"One moment, I'll connect Joshua.\" followed by [TRANSFER]."
   );
 }
+
+// A goal that starts "APPROVED ORDER:" is a purchase Joshua already said yes to (only he can start calls).
+// Millie may place exactly that order and nothing more.
+export const isApprovedOrder = (goal: string) => /^\s*approved order:/i.test(goal);
+const ORDER_RULES =
+  "Joshua approved this exact order ahead of time, so you may place it, but only as written: no add-ons, upgrades or swaps the goal does not allow, and never go over its price cap. " +
+  "In your first reply, say you are Joshua's AI assistant calling to place an order. " +
+  "Payment is at the door; never give or invent card numbers or other account details. " +
+  "Spell out the address and phone number slowly when asked. Before goodbye, have them read back the order, the address and the total, and check they match. " +
+  "If they cannot do it as written or the total is over the cap, do not improvise: say Joshua will call back, and say goodbye. ";
 
 // People Millie knows by number. Added to the prompt when they text or call.
 export const KNOWN_CALLERS: Record<string, string> = {
