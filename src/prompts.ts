@@ -36,8 +36,14 @@ export function ownerPrompt(items: { kind: string; who: string; at: number; line
   );
 }
 
-export function outboundSystemPrompt(goal: string) {
+export function outboundSystemPrompt(goal: string, brief?: string) {
   return (
+    (brief
+      ? "You are calling Joshua's lawyer about his case. First confirm you reached that lawyer or their office; if not, say Joshua will call back and say goodbye without sharing anything. " +
+        "Share only what the goal needs from this brief, never read it out whole, never guess beyond it, and for anything else say Joshua will follow up in writing. Case brief: " +
+        brief +
+        " "
+      : "") +
     "You are calling on Joshua's behalf as his assistant. Your goal for this call: " +
     goal +
     ". Be polite, clear, and persistent — this is likely a customer service or " +

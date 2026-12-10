@@ -10,16 +10,42 @@ export interface Env {
   TWILIO_PHONE_NUMBER: string;
   TRIGGER_SECRET: string;
   OWNER_PHONE: string;
+  BRIEF_READ_KEY?: string; // jaybulb-api key that can only GET Joshua's Temida brief_data
+  BRIEF_API?: string;
 }
 
 import { transcriptSig, renderTranscript, cleanTranscript, renderInbox } from "./transcript.ts";
 import { isForget, forget, note } from "./memory.ts";
 import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
 import { outboundSystemPrompt } from "./prompts.ts";
+import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS } from "./cases.ts";
 import { askClaude, inboundPrompt } from "./ai.ts";
 import { ownerPlanCommand, recordAnswer } from "./plan.ts";
 import { dial, startOutboundCall, transcriptUrl, sendSms, sendOutboundSms, notify, setQuiet, loadHistory, saveHistory } from "./outbound.ts";
 export { parsePortfolio } from "./ai.ts";
+
+// A confirmed brief: read the case (read only), call the lawyer's own listed number, keep the brief in KV for this call only.
+async function briefCall(env: Env, origin: string, code: string): Promise<string> {
+  const p = await confirmBrief(env.CONVOS, code);
+  if (!p) return "No brief is waiting. Text brief <case 1 to 4> <lawyer> <goal> first.";
+  if (p === "wrong") return "Wrong code. Three misses cancels the brief.";
+  let cases: Record<string, unknown>;
+  try {
+    cases = await fetchCases(env);
+  } catch (e) {
+    console.log("brief fetch failed:", String(e));
+    return "Couldn't read Temida, so no call was placed.";
+  }
+  const file = SLOTS[p.slot].file;
+  const lawyer = findLawyer(lawyersOf(cases, p.slot), p.lawyer);
+  if (!lawyer) return `No single lawyer matching "${p.lawyer}" on ${file}. No call placed.`;
+  const to = lawyerPhone(lawyer);
+  if (!to) return `${lawyer.name} has no phone number in Temida. No call placed.`;
+  const { data } = await dial(env, origin, to, p.goal);
+  if (!data.sid) return `Couldn't place the call: ${data.message ?? "unknown error"}`;
+  await env.CONVOS.put(`brief:${data.sid}`, safeSummary(cases, p.slot, lawyer), { expirationTtl: 3600 });
+  return `Calling ${lawyer.name} about ${file} now. Read along: ${data.live}`;
+}
 
 export function isGoodbye(reply: string) {
   return /goodbye|good bye|au revoir/i.test(reply);
@@ -175,6 +201,15 @@ export default {
         const { data } = await dial(env, url.origin, call.number, call.goal);
         return twiml(`<Message>${xmlEscape(data.sid ? `Calling ${call.number} now. Read along: ${data.live}` : `Couldn't place the call: ${data.message ?? "unknown error"}`)}</Message>`);
       }
+      // Case briefs: the code goes to OWNER_PHONE itself, so a spoofed sender never sees it. See src/cases.ts.
+      const br = from === env.OWNER_PHONE && parseBriefCommand(body);
+      if (br) {
+        const code = await startBrief(env.CONVOS, br);
+        await sendSms(env, env.OWNER_PHONE, `Secretary code ${code}. Text it back within 10 minutes to let Millie call with your case brief. Didn't ask? Ignore this.`);
+        return twiml("");
+      }
+      const code = from === env.OWNER_PHONE && isCode(body);
+      if (code) return twiml(`<Message>${xmlEscape(await briefCall(env, url.origin, code))}</Message>`);
       const cmd = from === env.OWNER_PHONE && parseOwnerCommand(body);
       if (cmd) return twiml(`<Message>${xmlEscape(await applyOwnerCommand(env.CONVOS, cmd))}</Message>`);
       const pc = from === env.OWNER_PHONE && (await ownerPlanCommand(env, body));
@@ -235,7 +270,8 @@ export default {
         await saveHistory(env, callSid, history);
         return twiml((await speak(env, url.origin, "I need to wrap up here. I'll pass all of this to Joshua. Goodbye.")) + "<Hangup/>");
       }
-      const system = goal ? outboundSystemPrompt(goal) : (await inboundPrompt(env, true, params.From)) + (fr ? " The caller chose French: reply only in French." : "");
+      const brief = goal && (await env.CONVOS.get(`brief:${callSid}`));
+      const system = goal ? outboundSystemPrompt(goal, brief || undefined) : (await inboundPrompt(env, true, params.From)) + (fr ? " The caller chose French: reply only in French." : "");
       let reply: string;
       try {
         reply = await askClaude(env, system, history);
@@ -328,6 +364,7 @@ export default {
       }
       if (!outbound && history.length) ctx.waitUntil(note(env, params.From, history));
       const meta = { kind: outbound ? "Call to" : "Call from", who: outbound ? params.To : params.From, at: Date.now(), line: said.slice(0, 140) };
+      await env.CONVOS.delete(`brief:${params.CallSid}`);
       if (history.length) await env.CONVOS.put(`t:${params.CallSid}`, JSON.stringify(history), { expirationTtl: 86400 * 7, metadata: meta });
       const link = history.length ? ` ${await transcriptUrl(env, url.origin, params.CallSid)}` : "";
       await notify(env, said ? `${who}: ${said}${link}` : `Missed call from ${params.From}, nothing said.`);
