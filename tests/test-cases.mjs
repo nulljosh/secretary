@@ -81,3 +81,26 @@ test("notes are pulled out of what Millie says and folded into the brief", async
   assert.equal(withNotes("S.", []), "S.");
   assert.match(withNotes("S.", ["2026-12-10: No footage"]), /trust these over it: 2026-12-10: No footage\.$/);
 });
+
+test("checklist ticks from the app close items; open items sorted by importance", async () => {
+  const { applyTicks, safeSummary } = await import("../src/cases.ts");
+  const c = { TITLE: "T", CHECKLIST: [{ i: "1", label: "Low", lev: 1 }, { i: "2", label: "High", lev: 9 }, { i: "3", label: "Ticked", lev: 50 }] };
+  applyTicks(c, [{ item_index: 3, completed: true }]);
+  const s = safeSummary(c, 0, { name: "J" });
+  assert.match(s, /Open items: High; Low\./);
+});
+
+test("tags: remember saves, weather and ask become answers", async () => {
+  const { runTags, remembered, sky } = await import("../src/extras.ts");
+  const m = new Map();
+  const kv = { get: async (k) => m.get(k) ?? null, put: async (k, v) => void m.set(k, v) };
+  assert.equal(await runTags("Got it. [REMEMBER: buy milk]", kv, async () => ""), "Got it.");
+  assert.match((await remembered(kv))[0], /buy milk$/);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ answer: "I couldn't find anything on that, so I'm not going to make something up." }) });
+  assert.equal(await runTags("[ASK: what is x]", kv, async (q) => `fallback ${q}`), "fallback what is x");
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ answer: "About 238,855 miles." }) });
+  assert.equal(await runTags("[ASK: moon distance]", kv, async () => "no"), "About 238,855 miles.");
+  globalThis.fetch = realFetch;
+  assert.equal(sky(0), "clear"); assert.equal(sky(61), "rainy"); assert.equal(sky(95), "stormy");
+});

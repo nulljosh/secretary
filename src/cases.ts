@@ -70,16 +70,18 @@ export function safeSummary(cases: Record<string, unknown>, slot: number, lawyer
     .filter((t) => t && t.when && t.label)
     .slice(-6)
     .map((t) => `${clip(t.when, 20)}: ${clip(t.label, 100)}`);
-  const todo = (Array.isArray(cases[`${p}CHECKLIST`]) ? (cases[`${p}CHECKLIST`] as { label?: string; done?: boolean }[]) : [])
+  // Everything still open, most important first (same order as Temida's own list).
+  const todo = (Array.isArray(cases[`${p}CHECKLIST`]) ? (cases[`${p}CHECKLIST`] as { label?: string; done?: boolean; lev?: number }[]) : [])
     .filter((c) => c && c.label && !c.done)
-    .slice(0, 5)
+    .sort((a, b) => (b.lev ?? 0) - (a.lev ?? 0))
+    .slice(0, 15)
     .map((c) => clip(c.label, 100));
   return [
     `File ${SLOTS[slot].file}, ${title}.`,
     `Calling ${clip(lawyer.name, 60)}${lawyer.sub ? ` (${clip(lawyer.sub, 60)})` : ""}.`,
     timeline.length ? `Key dates: ${timeline.join("; ")}.` : "",
     todo.length ? `Open items: ${todo.join("; ")}.` : "",
-  ].filter(Boolean).join(" ").slice(0, 1200);
+  ].filter(Boolean).join(" ").slice(0, 2000);
 }
 
 export async function fetchCases(env: { BRIEF_READ_KEY?: string; BRIEF_API?: string }): Promise<Record<string, unknown>> {
@@ -90,7 +92,21 @@ export async function fetchCases(env: { BRIEF_READ_KEY?: string; BRIEF_API?: str
   if (!r.ok) throw new Error(`brief_data ${r.status}`);
   const rows = await r.json<{ value: Record<string, unknown> }[]>();
   if (!rows[0]?.value) throw new Error("no cases row");
-  return rows[0].value;
+  const cases = rows[0].value;
+  // Ticks Joshua makes in the app live in brief_checklist (CASE-0001's list), not in the cases row.
+  const t = await fetch(`${env.BRIEF_API ?? "https://api.jaybulb.com"}/rest/brief_checklist?select=item_index,completed`, {
+    headers: { "x-read-key": env.BRIEF_READ_KEY, "User-Agent": "secretary" },
+  });
+  if (t.ok) applyTicks(cases, await t.json<{ item_index: number; completed: boolean }[]>());
+  return cases;
+}
+
+export function applyTicks(cases: Record<string, unknown>, ticks: { item_index: number; completed: boolean }[]) {
+  const list = Array.isArray(cases.CHECKLIST) ? (cases.CHECKLIST as { i?: string; done?: boolean }[]) : [];
+  for (const r of ticks) {
+    const it = list.find((x) => x.i === String(r.item_index));
+    if (it) it.done = !!r.completed;
+  }
 }
 
 export type Pending = { slot: number; lawyer: string; goal: string; code: string; tries: number };
