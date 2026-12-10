@@ -12,6 +12,7 @@ export interface Env {
   OWNER_PHONE: string;
   BRIEF_READ_KEY?: string; // jaybulb-api key that can only GET Joshua's Temida brief_data
   BRIEF_API?: string;
+  BRIEF_TRIGGER?: string; // bearer for POST /brief/me, which only calls OWNER_PHONE
 }
 
 import { transcriptSig, renderTranscript, cleanTranscript, renderInbox } from "./transcript.ts";
@@ -29,6 +30,10 @@ async function briefCall(env: Env, origin: string, code: string): Promise<string
   const p = await confirmBrief(env.CONVOS, code);
   if (!p) return "No brief is waiting. Text brief <case 1 to 4> <lawyer> <goal> first.";
   if (p === "wrong") return "Wrong code. Three misses cancels the brief.";
+  return placeBrief(env, origin, p);
+}
+
+async function placeBrief(env: Env, origin: string, p: { slot: number; lawyer: string; goal: string }): Promise<string> {
   let cases: Record<string, unknown>;
   try {
     cases = await fetchCases(env);
@@ -139,6 +144,13 @@ export default {
 
     if (req.method === "POST" && url.pathname === "/call/start") {
       return startOutboundCall(req, env);
+    }
+    // Claude or a script starts a brief call to Joshua's own phone. Only ever OWNER_PHONE, so a leaked secret can't send case data anywhere else.
+    if (req.method === "POST" && url.pathname === "/brief/me") {
+      if (!env.BRIEF_TRIGGER || req.headers.get("authorization") !== `Bearer ${env.BRIEF_TRIGGER}`) return new Response("unauthorized", { status: 401 });
+      const b = await req.json<{ slot?: number; goal?: string }>().catch(() => ({}) as { slot?: number; goal?: string });
+      const slot = Number.isInteger(b.slot) && b.slot! >= 0 && b.slot! < 4 ? b.slot! : 0;
+      return new Response(await placeBrief(env, url.origin, { slot, lawyer: "me", goal: b.goal || "tell him about the case and answer his questions" }));
     }
     if (req.method === "POST" && url.pathname === "/sms/start") {
       return sendOutboundSms(req, env);
