@@ -17,7 +17,7 @@ export interface Env {
 import { transcriptSig, renderTranscript, cleanTranscript, renderInbox } from "./transcript.ts";
 import { isForget, forget, note } from "./memory.ts";
 import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
-import { outboundSystemPrompt } from "./prompts.ts";
+import { outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
 import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS } from "./cases.ts";
 import { askClaude, inboundPrompt } from "./ai.ts";
 import { ownerPlanCommand, recordAnswer } from "./plan.ts";
@@ -37,6 +37,13 @@ async function briefCall(env: Env, origin: string, code: string): Promise<string
     return "Couldn't read Temida, so no call was placed.";
   }
   const file = SLOTS[p.slot].file;
+  // "me" calls Joshua's own phone (fixed in config, so it can't be redirected) to brief him.
+  if (p.lawyer === "me") {
+    const { data } = await dial(env, origin, env.OWNER_PHONE, p.goal);
+    if (!data.sid) return `Couldn't place the call: ${data.message ?? "unknown error"}`;
+    await env.CONVOS.put(`brief:${data.sid}`, safeSummary(cases, p.slot, { name: "Joshua" }), { expirationTtl: 3600 });
+    return `Calling you about ${file} now.`;
+  }
   const lawyer = findLawyer(lawyersOf(cases, p.slot), p.lawyer);
   if (!lawyer) return `No single lawyer matching "${p.lawyer}" on ${file}. No call placed.`;
   const to = lawyerPhone(lawyer);
@@ -107,9 +114,10 @@ async function speak(env: Env, origin: string, text: string) {
 // Speak, then listen. bargeIn off so a cough or an "mhm" can't cut the answer short, 8 seconds to start
 // talking, and one "are you still there" before hanging up, so a pause never ends the call.
 // fr switches recognition to Canadian French (Twilio's phone_call model is English only, so French uses the default model).
-export async function listen(env: Env, origin: string, action: string, prompt: string, inbound: boolean, fr = false) {
+// barge lets Joshua cut in on his own brief calls.
+export async function listen(env: Env, origin: string, action: string, prompt: string, inbound: boolean, fr = false, barge = false) {
   const gather = (inner: string) =>
-    `<Gather input="speech dtmf" numDigits="1" hints="${fr ? "" : "français, francais, French"}" action="${action}" language="${fr ? "fr-CA" : "en-US"}" speechTimeout="2" speechModel="${fr ? "default" : "phone_call"}" timeout="8" bargeIn="false">${inner}</Gather>`;
+    `<Gather input="speech dtmf" numDigits="1" hints="${fr ? "" : "français, francais, French"}" action="${action}" language="${fr ? "fr-CA" : "en-US"}" speechTimeout="2" speechModel="${fr ? "default" : "phone_call"}" timeout="8" bargeIn="${barge}">${inner}</Gather>`;
   // Outbound calls sit on hold, so silence loops back to /voice/gather instead of hanging up.
   if (!inbound) return gather(prompt) + `<Redirect>${action}</Redirect>`;
   const [again, bye] = await Promise.all([
@@ -271,7 +279,8 @@ export default {
         return twiml((await speak(env, url.origin, "I need to wrap up here. I'll pass all of this to Joshua. Goodbye.")) + "<Hangup/>");
       }
       const brief = goal && (await env.CONVOS.get(`brief:${callSid}`));
-      const system = goal ? outboundSystemPrompt(goal, brief || undefined) : (await inboundPrompt(env, true, params.From)) + (fr ? " The caller chose French: reply only in French." : "");
+      const toOwner = !!brief && params.To === env.OWNER_PHONE;
+      const system = goal ? (toOwner ? ownerBriefPrompt(goal, brief) : outboundSystemPrompt(goal, brief || undefined)) : (await inboundPrompt(env, true, params.From)) + (fr ? " The caller chose French: reply only in French." : "");
       let reply: string;
       try {
         reply = await askClaude(env, system, history);
@@ -308,7 +317,7 @@ export default {
       const press = goal && reply.match(/\[PRESS ([0-9*#]+)\]/);
       if (press) return twiml(`<Play digits="${press[1]}"></Play>` + hold);
       if (isGoodbye(reply)) return twiml(await speak(env, url.origin, reply) + "<Hangup/>");
-      return twiml(await listen(env, url.origin, action, await speak(env, url.origin, reply), !goal, fr));
+      return twiml(await listen(env, url.origin, action, await speak(env, url.origin, reply), !goal, fr, toOwner));
     }
 
     // After the transfer. Outbound: Joshua verified and hung up (or didn't answer), so Millie picks the call back up.
