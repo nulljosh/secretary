@@ -83,6 +83,7 @@ export const isApprovedOrder = (goal: string) => /^\s*approved order:/i.test(goa
 const ORDER_RULES =
   "Joshua approved this exact order ahead of time, so you may place it, but only as written: no add-ons, upgrades or swaps the goal does not allow, and never go over its price cap. " +
   "You already opened by saying you are Joshua's AI assistant calling to place an order, so go straight to the order when they answer. " +
+  "Give the order one piece at a time and wait for them after each: the pizzas or items first, then any add-on, then the address, then the name and phone, then payment. Never more than two short sentences per reply. " +
   "Payment is at the door; never give or invent card numbers or other account details. " +
   "Spell out the address and phone number slowly when asked. Before goodbye, have them read back the order, the address and the total, and check they match. " +
   "If they cannot do it as written or the total is over the cap, do not improvise: say Joshua will call back, and say goodbye. ";
