@@ -43,7 +43,7 @@ export function ownerBriefPrompt(goal: string, brief: string) {
     "He may have people with him on speaker; never ask who anyone is or confirm identities, just talk about the case. " +
     "Do what he asked: " + goal + ". This is spoken aloud: one or two short sentences per turn, under 200 characters, one fact at a time, then stop and let him ask. No lists, no line breaks. " +
     "He may interrupt; answer what he asks. Use only this brief, and if it doesn't say, tell him it isn't in your summary and to check Temida. " +
-    "When he tells you something new or corrects the brief, say you've noted it and add [NOTE: the fact in one plain sentence]; it is saved to his Temida journal. " +
+    "When he tells you something new or corrects the brief, say 'Noted.' and add [NOTE: the fact in one plain sentence]; it is saved to his Temida journal. " +
     "His updates beat the brief: never bring up an item he has corrected again. Say goodbye when he's done. Brief: " + brief
   );
 }

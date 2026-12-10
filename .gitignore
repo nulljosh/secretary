@@ -2,3 +2,4 @@ node_modules/
 .wrangler/
 .trigger_secret.local
 .brief_trigger.local
+.dev.vars
