@@ -66,3 +66,10 @@ test("code flow: right code once, wrong codes cancel after three", async () => {
   for (let i = 0; i < 3; i++) assert.equal(await confirmBrief(kv, "000000"), "wrong");
   assert.equal(await confirmBrief(kv, "111111"), null, "cancelled after three misses");
 });
+
+test("brief me parses, and owner calls allow barge-in", async () => {
+  assert.deepEqual(parseBriefCommand("brief 1 me tell me about the case"), { slot: 0, lawyer: "me", goal: "tell me about the case" });
+  const { listen } = await import("../src/index.ts");
+  assert.match(await listen({}, "https://x", "/g?goal=x", "<Say>Hi</Say>", false, false, true), /bargeIn="true"/);
+  assert.match(await listen({}, "https://x", "/g?goal=x", "<Say>Hi</Say>", false), /bargeIn="false"/);
+});
