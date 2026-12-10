@@ -140,10 +140,29 @@ export function newCode(): string {
 // Tagged "CASE-000N Millie note:" so the next brief reads back only these, never the rest of his journal.
 const noteTag = (slot: number) => `${SLOTS[slot].file} Millie note:`;
 
+// Pull [NAME: value] tags out of a reply. Models sometimes drop the brackets, so a bare upper case "NAME: value"
+// at the start of a line also counts, running to the end of that line.
+export function pullTag(reply: string, name: string): { reply: string; values: string[] } {
+  const values: string[] = [];
+  const keep = (_: string, a?: string, b?: string) => (values.push((a ?? b ?? "").trim()), "");
+  const out = reply
+    .replace(new RegExp(`\\[\\s*${name}:\\s*([^\\]]+)\\]`, "gi"), keep)
+    .replace(new RegExp(`(?:^|(?<=[.!?]\\s))${name}:\\s*([^\\n]+)`, "gm"), (m, a) => keep(m, undefined, a))
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([.,!?])/g, "$1")
+    .replace(/([.!?])\1+/g, "$1")
+    .trim();
+  return { reply: out, values: values.filter(Boolean) };
+}
+
 export function takeNotes(reply: string): { reply: string; notes: string[] } {
-  const notes: string[] = [];
-  const out = reply.replace(/\[NOTE:\s*([^\]]+)\]/gi, (_, n: string) => (notes.push(clip(n, 300)), "")).replace(/\s{2,}/g, " ").trim();
-  return { reply: out, notes: notes.filter(Boolean) };
+  const t = pullTag(reply, "NOTE");
+  return { reply: t.reply, notes: t.values.map((n) => clip(n, 300)) };
+}
+
+// A note that says he has it, it's done, or it doesn't apply, and that fits one open item, ticks that item too.
+export function noteSettles(note: string): boolean {
+  return /\b(has|have|had|got|done|completed|covered|finished|received|none|no longer|doesn'?t apply|not needed|already)\b/i.test(note);
 }
 
 type BriefEnv = { BRIEF_READ_KEY?: string; BRIEF_API?: string };
@@ -199,9 +218,8 @@ export function matchItem(items: { i: string; label: string }[], said: string): 
 }
 
 export function takeDone(reply: string): { reply: string; done: string[] } {
-  const done: string[] = [];
-  const out = reply.replace(/\[DONE:\s*([^\]]+)\]/gi, (_, d: string) => (done.push(d.trim()), "")).replace(/\s{2,}/g, " ").trim();
-  return { reply: out, done };
+  const t = pullTag(reply, "DONE");
+  return { reply: t.reply, done: t.values };
 }
 
 // Tick an item in Temida. Only CASE-0001's list syncs through brief_checklist, so other cases get a note instead.
