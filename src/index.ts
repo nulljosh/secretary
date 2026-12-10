@@ -263,7 +263,10 @@ export default {
 
     if (url.pathname === "/voice/outbound") {
       const goal = url.searchParams.get("goal") ?? "";
-      return twiml(await listen(env, url.origin, `/voice/gather?goal=${encodeURIComponent(goal)}`, await speak(env, url.origin, "Hi, this is Millie, Joshua's assistant, calling."), false));
+      // Joshua's own brief call: Millie opens and leads, he can cut in any time.
+      const own = params.To === env.OWNER_PHONE;
+      const hello = own ? "Hi Joshua, it's Millie with your case brief. Want the open items first, or the key dates?" : "Hi, this is Millie, Joshua's assistant, calling.";
+      return twiml(await listen(env, url.origin, `/voice/gather?goal=${encodeURIComponent(goal)}`, await speak(env, url.origin, hello), false, false, own));
     }
 
     if (url.pathname === "/voice/gather") {
