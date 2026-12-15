@@ -110,8 +110,8 @@ test("order calls give one piece at a time", async () => {
 test("order calls finish as soon as the order is accepted", async () => {
   const { outboundSystemPrompt } = await import("../src/prompts.ts");
   const p = outboundSystemPrompt("APPROVED ORDER: x");
-  assert.match(p, /very next reply is only a short thanks ending in the word goodbye/);
-  assert.match(p, /no read back, no new questions/);
+  assert.match(p, /who it is for and the callback number, digit by digit, then a short thanks ending in the word goodbye/);
+  assert.match(p, /No read back, no new questions/);
   assert.match(p, /Never ask them to read anything back/);
 });
 

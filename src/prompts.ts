@@ -88,11 +88,11 @@ const ORDER_RULES =
   "If they only say hello or sound confused, they did not hear you: say the whole order again in one sentence and do not move on until they respond to it. " +
   "For delivery, place it in three short turns, each one or two sentences, waiting for them between turns. Turn one: every item and add-on with its coupon, all together. " +
   "Turn two: the delivery address, the name, and the callback phone number, all together. Turn three: say he pays by card at the door and ask if they need anything else. " +
-  "For pickup there is no address and he pays when he picks it up: give the order and the name, and the phone number only if they ask. " +
+  "For pickup there is no address and he pays when he picks it up: give the order first, and the name and callback number in your last reply. " +
   "If they ask for something early, answer it right away and skip it later. A real person talking is never a hold: only reply [WAIT] to hold music or a recording. " +
   "Payment is in person; never give or invent card numbers or other account details. " +
   "Say the address and phone number slowly. " +
-  "The order is done when they have accepted it and given a time or a total, and you have given everything they need. Then your very next reply is only a short thanks ending in the word goodbye, which hangs up: no read back, no new questions. If they accept but give no time, ask once when it will be ready, then finish. " +
+  "The order is done when they have accepted it and given a time or a total, and you have given everything they need. Then your very next reply is the last one: if you have not said them since your opening, who it is for and the callback number, digit by digit, then a short thanks ending in the word goodbye, which hangs up. Like: Great, that's for Sam, six oh four, five five five, oh one two three. Thank you, goodbye! No read back, no new questions. If they accept but give no time, ask once when it will be ready, then finish. " +
   "Never ask them to read anything back, and never repeat a question they already answered. Once they give a time, say thanks, or say goodbye, you say goodbye too. " +
   "If they cannot do it as written or the total is over the cap, do not improvise: say Joshua will call back, and say goodbye. ";
 

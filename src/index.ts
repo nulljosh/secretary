@@ -452,6 +452,7 @@ export default {
             "Joshua's assistant Millie made this phone call. In under 300 characters of plain text, tell Joshua " +
               "what they quoted or offered (keep every number), what was agreed if anything, and what he still has to do. Always in English. No dashes. " +
               "Report only what Them actually said in the dialogue. Never take a total, time or confirmation from the goal or from Millie's own lines. " +
+              (isApprovedOrder(goal) ? "This was an order: if, after hearing it, they gave a price or a ready time or said okay, they accepted it, so say it is ordered. " : "") +
               "If they never clearly confirmed, say plainly that nothing was confirmed and he should call to check.",
             [{ role: "user", content: dialogue }]
           );
