@@ -81,19 +81,34 @@ export function outboundSystemPrompt(goal: string, brief?: string) {
 // Millie may place exactly that order and nothing more.
 export const isApprovedOrder = (goal: string) => /^\s*approved order:/i.test(goal);
 // The goal can carry her exact first sentence as OPENING: "...", so the order is the first thing they hear.
-export const openingLine = (goal: string) => goal.match(/\bopening:\s*"([^"]{1,280})"/i)?.[1].trim() ?? null;
+// Straight or curly quotes; a straight quote right after a digit is an inch mark, not the end.
+export function openingLine(goal: string): string | null {
+  const m = goal.match(/\bopening:\s*(?:“([^”]+)”|"((?:[^"]|(?<=\d)"(?=\s+\S))+)")/i);
+  const line = (m?.[1] ?? m?.[2] ?? "").trim();
+  return line && line.length <= 280 ? line : null;
+}
+// Why an order's OPENING can't be used, so the call is refused instead of going out with a generic line.
+export function openingError(goal: string): string | null {
+  if (!isApprovedOrder(goal) || !/\bopening:/i.test(goal) || openingLine(goal)) return null;
+  return 'the OPENING line must be in quotes and 280 characters or less';
+}
+// She ended an order without placing it (refused, changed, or over the cap).
+export const declinedOrder = (millie: string[]) => millie.some((t) => /joshua(?:'ll| will| is going to) (?:call|ring|phone)(?: you)? back/i.test(t));
 const ORDER_RULES =
   "Joshua approved this exact order ahead of time, so you may place it, but only as written: no add-ons, upgrades or swaps the goal does not allow, and never go over its price cap. " +
   "Your opening line has already been said, so never introduce yourself again. If it did not include the order, go straight to the order when they answer. " +
   "If they only say hello or sound confused, they did not hear you: say the whole order again in one sentence and do not move on until they respond to it. " +
+  "If you asked whether they can hear you and they only say yes, that is not a yes to the order: ask if they can make it. " +
   "For delivery, place it in three short turns, each one or two sentences, waiting for them between turns. Turn one: every item and add-on with its coupon, all together. " +
   "Turn two: the delivery address, the name, and the callback phone number, all together. Turn three: say he pays by card at the door and ask if they need anything else. " +
   "For pickup there is no address and he pays when he picks it up: give the order first, and the name and callback number in your last reply. " +
   "If they ask for something early, answer it right away and skip it later. A real person talking is never a hold: only reply [WAIT] to hold music or a recording. " +
   "Payment is in person; never give or invent card numbers or other account details. " +
   "Say the address and phone number slowly. " +
-  "The order is done when they have accepted it and given a time or a total, and you have given everything they need. Then your very next reply is the last one: if you have not said them since your opening, who it is for and the callback number, digit by digit, then a short thanks ending in the word goodbye, which hangs up. Like: Great, that's for Sam, six oh four, five five five, oh one two three. Thank you, goodbye! No read back, no new questions. If they accept but give no time, ask once when it will be ready, then finish. " +
-  "Never ask them to read anything back, and never repeat a question they already answered. Once they give a time, say thanks, or say goodbye, you say goodbye too. " +
+  "The order is done when they have accepted it, you know the ready time and the total, and you have given everything they need. If they accept but leave out the time or the total, ask once for what is missing, in one short question, then finish even if they don't know. " +
+  "On a delivery you must give the address, name and callback number before you say goodbye, even if they have already given a time. " +
+  "When the order is done your very next reply is the last one: if you have not said them since your opening, who it is for and the callback number, digit by digit, then a short thanks ending in the word goodbye, which hangs up. Like: Great, that's for <name>, <callback number>. Thank you, goodbye! Use only the name and number in the goal; if it gives none, leave them out and never make one up. No read back, no new questions. " +
+  "Never ask them to read anything back, and never repeat a question they already answered. Once the order is done and they say thanks or goodbye, you say goodbye too. " +
   "If they cannot do it as written or the total is over the cap, do not improvise: say Joshua will call back, and say goodbye. ";
 
 // People Millie knows by number. Added to the prompt when they text or call.

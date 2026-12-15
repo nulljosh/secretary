@@ -111,6 +111,9 @@ test("order calls finish as soon as the order is accepted", async () => {
   const { outboundSystemPrompt } = await import("../src/prompts.ts");
   const p = outboundSystemPrompt("APPROVED ORDER: x");
   assert.match(p, /who it is for and the callback number, digit by digit, then a short thanks ending in the word goodbye/);
+  assert.match(p, /leave out the time or the total, ask once/);
+  assert.match(p, /delivery you must give the address, name and callback number before you say goodbye/);
+  assert.doesNotMatch(p, /Sam|five five five/); // a real looking sample gets copied into real orders
   assert.match(p, /No read back, no new questions/);
   assert.match(p, /Never ask them to read anything back/);
 });
@@ -122,10 +125,40 @@ test("order calls open with the order and repeat it instead of going silent", as
   assert.equal(retry, "Hi, can you hear me? One roll for pickup, please.");
   assert.match(orderLines("APPROVED ORDER: x")[0], /AI assistant/);
   assert.deepEqual(orderLines('cancel the gym. OPENING: "Hi"'), []);
-  const twiml = await listen({}, "https://x", "/voice/gather?goal=x", "<Say>A</Say>", false, false, false, ["<Say>B</Say>", "<Say>B</Say>"]);
-  assert.equal((twiml.match(/<Gather /g) || []).length, 3);
-  assert.match(twiml, /speechTimeout="1".*timeout="5"/);
-  assert.match(twiml, /<Redirect>/);
+  const twiml = await listen({}, "https://x", "/voice/gather?goal=x", "<Say>A</Say>", false, false, false, ["<Say>B</Say>", "<Say>B</Say>"], true);
+  const gathers = twiml.match(/<Gather [^>]*>/g);
+  assert.equal(gathers.length, 3);
+  assert.match(gathers[0], /goal=x" .*speechTimeout="1".*timeout="6" bargeIn="false"/);
+  assert.match(gathers[1], /goal=x&amp;again=order" .*bargeIn="true"/); // a person can talk over a repeat
+  assert.match(twiml, /<Redirect>[^<]*again=order<\/Redirect>/);
+  const reply = await listen({}, "https://x", "/voice/gather?goal=x", "<Say>A</Say>", false, false, false, ["<Say>B</Say>"]);
+  assert.match(reply, /speechTimeout="2".*timeout="8".*again=still/);
+});
+
+test("an OPENING is read whole or the call is refused", async () => {
+  const { openingLine, openingError } = await import("../src/prompts.ts");
+  assert.equal(openingLine('APPROVED ORDER: x. OPENING: "Hi, one 14" pepperoni pizza, please." Cap $20'), 'Hi, one 14" pepperoni pizza, please.');
+  assert.equal(openingLine("APPROVED ORDER: x. OPENING: “Hi, one roll for pickup”"), "Hi, one roll for pickup");
+  assert.equal(openingLine('APPROVED ORDER: x. OPENING: "Hi, one roll" Cap $20. Say "thanks".'), "Hi, one roll");
+  assert.equal(openingError('APPROVED ORDER: x. OPENING: "Hi."'), null);
+  assert.equal(openingError("APPROVED ORDER: x"), null);
+  assert.ok(openingError("APPROVED ORDER: x. OPENING: Hi, one roll"));
+  assert.ok(openingError(`APPROVED ORDER: x. OPENING: "${"a".repeat(281)}"`));
+  const { dial } = await import("../src/outbound.ts");
+  const { res, data } = await dial({}, "https://x", "+16045550123", "APPROVED ORDER: x. OPENING: Hi"); // returns before Twilio is called
+  assert.equal(res.status, 400);
+  assert.ok(data.message && !data.sid);
+});
+
+test("an order is never reported as placed when she turned it down or only reached a recording", async () => {
+  const { declinedOrder } = await import("../src/prompts.ts");
+  const { noReplySummary, PICKED_UP } = await import("../src/transcript.ts");
+  assert.ok(declinedOrder(["One roll, please.", "That's over, so Joshua will call back. Goodbye."]));
+  assert.ok(!declinedOrder(["Great, that's for Sam, callback number 604. Goodbye!"]));
+  const open = [{ role: "user", content: PICKED_UP }, { role: "assistant", content: "One roll, please." }];
+  const rec = [...open, { role: "user", content: "Thanks for calling, please hold." }, { role: "assistant", content: "[WAIT]" }];
+  assert.match(noReplySummary(rec), /only a recording/);
+  assert.equal(noReplySummary([...rec, { role: "user", content: "Sure, twenty minutes." }, { role: "assistant", content: "Thanks, goodbye!" }]), null);
 });
 
 test("the pick up marker never shows as something they said", async () => {

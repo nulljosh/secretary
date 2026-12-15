@@ -1,8 +1,11 @@
 import type { Env } from "./index.ts";
 import { transcriptSig } from "./transcript.ts";
+import { openingError } from "./prompts.ts";
 
 // Place an outbound call toward a goal. Used by /call/start and by Joshua texting "call <number> <goal>".
-export async function dial(env: Env, origin: string, to: string, goal: string) {
+export async function dial(env: Env, origin: string, to: string, goal: string): Promise<{ res: Response; data: Record<string, string> }> {
+  const bad = openingError(goal);
+  if (bad) return { res: new Response(null, { status: 400 }), data: { message: bad } };
   const voiceUrl = `${origin}/voice/outbound?goal=${encodeURIComponent(goal)}`;
   const body = new URLSearchParams({
     To: to,

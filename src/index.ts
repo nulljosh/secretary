@@ -19,7 +19,7 @@ export interface Env {
 import { PICKED_UP, transcriptSig, renderTranscript, cleanTranscript, renderInbox, noReplySummary } from "./transcript.ts";
 import { isForget, forget, note } from "./memory.ts";
 import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
-import { isApprovedOrder, openingLine, outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
+import { isApprovedOrder, openingLine, declinedOrder, outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
 import { runTags, remembered } from "./extras.ts";
 import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief, openItems, matchItem, takeDone, tickItem, noteSettles } from "./cases.ts";
 import { askClaude, inboundPrompt } from "./ai.ts";
@@ -139,12 +139,15 @@ async function speak(env: Env, origin: string, text: string) {
 // talking, and one "are you still there" before hanging up, so a pause never ends the call.
 // fr switches recognition to Canadian French (Twilio's phone_call model is English only, so French uses the default model).
 // barge lets Joshua cut in on his own brief calls.
-// again: lines to say if an order call goes quiet, so a person never sits in dead air. Order calls also answer a second sooner.
-export async function listen(env: Env, origin: string, action: string, prompt: string, inbound: boolean, fr = false, barge = false, again: string[] = []) {
-  const gather = (inner: string) =>
-    `<Gather input="speech dtmf" numDigits="1" hints="${fr ? "" : "français, francais, French"}" action="${action}" language="${fr ? "fr-CA" : "en-US"}" speechTimeout="${again.length ? 1 : 2}" speechModel="${fr ? "default" : "phone_call"}" timeout="${again.length ? 5 : 8}" bargeIn="${barge}">${inner}</Gather>`;
+// again: lines to say if an order call goes quiet, so a person never sits in dead air. They can talk over these, and the
+// action says which line it was (order or still), so the history knows what they were answering.
+// opening: the first line of an order call answers a second sooner.
+export async function listen(env: Env, origin: string, action: string, prompt: string, inbound: boolean, fr = false, barge = false, again: string[] = [], opening = false) {
+  const retry = again.length ? `${action}&amp;again=${opening ? "order" : "still"}` : action;
+  const gather = (inner: string, i = 0) =>
+    `<Gather input="speech dtmf" numDigits="1" hints="${fr ? "" : "français, francais, French"}" action="${i ? retry : action}" language="${fr ? "fr-CA" : "en-US"}" speechTimeout="${opening ? 1 : 2}" speechModel="${fr ? "default" : "phone_call"}" timeout="${opening ? 6 : 8}" bargeIn="${barge || i > 0}">${inner}</Gather>`;
   // Outbound calls sit on hold, so silence loops back to /voice/gather instead of hanging up.
-  if (!inbound) return [prompt, ...again].map(gather).join("") + `<Redirect>${action}</Redirect>`;
+  if (!inbound) return [prompt, ...again].map(gather).join("") + `<Redirect>${retry}</Redirect>`;
   const [still, bye] = await Promise.all([
     speak(env, origin, fr ? "Êtes-vous toujours là?" : "Are you still there?"),
     speak(env, origin, fr ? "D'accord, je vais dire à Joshua que vous avez appelé. Au revoir." : "Okay, I'll let Joshua know you called. Goodbye."),
@@ -159,6 +162,8 @@ export function orderLines(goal: string): string[] {
   return [first, "Hi, can you hear me? " + first.replace(/^(hi|hello)[,.!]?\s+/i, "").replace(/^./, (c) => c.toUpperCase())];
 }
 
+const STILL_THERE = "Hello, are you still there?";
+
 function twiml(inner: string) {
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><Response>${inner}</Response>`, {
     headers: { "content-type": "text/xml" },
@@ -169,11 +174,16 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
 
+    // Voice an order's lines while the phone rings, so there is no gap when they pick up.
+    const warm = async (goal: string) => {
+      const order = orderLines(goal);
+      if (order.length) await Promise.all([...order, STILL_THERE].map((l) => speak(env, url.origin, l)));
+    };
+
     if (req.method === "POST" && url.pathname === "/call/start") {
       const copy = req.clone();
       const res = await startOutboundCall(req, env);
-      // Voice an order's first line while the phone rings, so there is no gap when they pick up.
-      if (res.ok) ctx.waitUntil(copy.json<{ goal: string }>().then(({ goal }) => Promise.all(orderLines(goal).map((l) => speak(env, url.origin, l)))).catch((e) => console.log("warm failed:", String(e))));
+      if (res.ok) ctx.waitUntil(copy.json<{ goal: string }>().then(({ goal }) => warm(goal)).catch((e) => console.log("warm failed:", String(e))));
       return res;
     }
     // Claude or a script starts a brief call to Joshua's own phone. Only ever OWNER_PHONE, so a leaked secret can't send case data anywhere else.
@@ -250,6 +260,7 @@ export default {
       const call = from === env.OWNER_PHONE && parseCallCommand(body);
       if (call) {
         const { data } = await dial(env, url.origin, call.number, call.goal);
+        if (data.sid) ctx.waitUntil(warm(call.goal).catch((e) => console.log("warm failed:", String(e))));
         return twiml(`<Message>${xmlEscape(data.sid ? `Calling ${call.number} now. Read along: ${data.live}` : `Couldn't place the call: ${data.message ?? "unknown error"}`)}</Message>`);
       }
       // Case briefs: the code goes to OWNER_PHONE itself, so a spoofed sender never sees it. See src/cases.ts.
@@ -309,9 +320,9 @@ export default {
       }
       // Her opening goes in the history, so she knows the order is already said. If nobody speaks, she says it twice more.
       if (order.length && !ownBrief) await saveHistory(env, params.CallSid, [{ role: "user", content: PICKED_UP }, { role: "assistant", content: hello }]);
-      const retry = order.length && !ownBrief ? await speak(env, url.origin, order[1]) : "";
-      const again = retry ? [retry, retry] : [];
-      return twiml(await listen(env, url.origin, `/voice/gather?goal=${encodeURIComponent(goal)}`, await speak(env, url.origin, hello), false, false, !!ownBrief, again));
+      const opening = order.length > 0 && !ownBrief;
+      const [first, retry] = await Promise.all([speak(env, url.origin, hello), opening ? speak(env, url.origin, order[1]) : ""]);
+      return twiml(await listen(env, url.origin, `/voice/gather?goal=${encodeURIComponent(goal)}`, first, false, false, !!ownBrief, opening ? [retry, retry] : [], opening));
     }
 
     if (url.pathname === "/voice/gather") {
@@ -320,8 +331,10 @@ export default {
       // A goal stored under goal:<CallSid> swaps the goal mid-call.
       const goal = (url.searchParams.get("goal") && (await env.CONVOS.get(`goal:${params.CallSid}`))) || url.searchParams.get("goal");
       const action = goal ? `/voice/gather?goal=${encodeURIComponent(goal)}` : "/voice/gather";
+      const again = goal ? url.searchParams.get("again") : null; // they are answering a repeated line, not the one before it
       // ponytail: hold loop is bounded by the call's TimeLimit, not a counter
-      const hold = `<Gather input="speech" action="${action}" speechTimeout="2" speechModel="phone_call" timeout="30" bargeIn="false"></Gather><Redirect>${action}</Redirect>`;
+      const next = again && !said ? `${action}&amp;again=${again === "order" ? "order" : "still"}` : action;
+      const hold = `<Gather input="speech" action="${next}" speechTimeout="2" speechModel="phone_call" timeout="30" bargeIn="false"></Gather><Redirect>${next}</Redirect>`;
       if (!said && goal) return twiml(hold);
       // Inbound callers can switch to French by saying "français"; the choice lasts the call.
       const fr = !goal && (await env.CONVOS.get(`lang:${callSid}`)) === "fr";
@@ -332,6 +345,7 @@ export default {
       if (!said) return twiml(await listen(env, url.origin, action, await speak(env, url.origin, fr ? "Pardon, je n'ai pas compris. Pouvez-vous répéter?" : "Sorry, I didn't catch that. Could you say it again?"), true, fr));
 
       const history = await loadHistory(env, callSid);
+      if (again) history.push({ role: "assistant", content: (again === "order" && orderLines(goal!)[1]) || STILL_THERE });
       history.push({ role: "user", content: said });
       // ponytail: hard cap so a stuck call (an IVR loop, two bots) can't run up the Twilio bill forever
       if (history.length > (goal ? 160 : 40)) {
@@ -411,7 +425,9 @@ export default {
       const press = goal && reply.match(/\[PRESS ([0-9*#]+)\]/);
       if (press) return twiml(`<Play digits="${press[1]}"></Play>` + hold);
       if (isGoodbye(reply)) return twiml(await speak(env, url.origin, reply) + "<Hangup/>");
-      return twiml(await listen(env, url.origin, action, await speak(env, url.origin, reply), !goal, fr, toOwner, goal && !brief && isApprovedOrder(goal) ? [await speak(env, url.origin, "Hello, are you still there?")] : []));
+      const order = !!goal && !brief && isApprovedOrder(goal);
+      const [voiced, still] = await Promise.all([speak(env, url.origin, reply), order ? speak(env, url.origin, STILL_THERE) : ""]);
+      return twiml(await listen(env, url.origin, action, voiced, !goal, fr, toOwner, order ? [still] : []));
     }
 
     // After the transfer. Outbound: Joshua verified and hung up (or didn't answer), so Millie picks the call back up.
@@ -440,11 +456,18 @@ export default {
       const outbound = params.Direction?.startsWith("outbound");
       const who = outbound ? `Call to ${params.To}` : `Call from ${params.From}`;
       // Outbound: report against the goal from the whole dialogue. Inbound: long calls become one line.
-      const goal = outbound && (await env.CONVOS.get(`goal0:${params.CallSid}`));
+      const goal = outbound && ((await env.CONVOS.get(`goal:${params.CallSid}`)) ?? (await env.CONVOS.get(`goal0:${params.CallSid}`)));
       const silent = goal && history.length ? noReplySummary(history) : null;
       if (silent) said = silent;
       else if (goal && history.length) {
-        const dialogue = cleanTranscript(history).map((m) => `${m.who === "millie" ? "Millie" : "Them"}: ${m.text}`).join("\n");
+        const lines = cleanTranscript(history);
+        const dialogue = lines.map((m) => `${m.who === "millie" ? "Millie" : "Them"}: ${m.text}`).join("\n");
+        const order = !isApprovedOrder(goal)
+          ? ""
+          : declinedOrder(lines.filter((l) => l.who === "millie").map((l) => l.text))
+            ? "This was an order and Millie did not place it. Start with: Not ordered. Then say why, with any price they gave. "
+            : "This was an order. Say it is ordered only if, after hearing it, they said yes or okay to it or gave a ready time or a price, and nothing after that undid it. " +
+              "If they refused, wanted to change it, or only said to hold on or let them check, say it was not ordered. If no total was said, tell Joshua the total is unknown. ";
         try {
           // The goal is left out on purpose: its facts leaked into summaries as things the store said.
           said = await askClaude(
@@ -452,7 +475,7 @@ export default {
             "Joshua's assistant Millie made this phone call. In under 300 characters of plain text, tell Joshua " +
               "what they quoted or offered (keep every number), what was agreed if anything, and what he still has to do. Always in English. No dashes. " +
               "Report only what Them actually said in the dialogue. Never take a total, time or confirmation from the goal or from Millie's own lines. " +
-              (isApprovedOrder(goal) ? "This was an order: if, after hearing it, they gave a price or a ready time or said okay, they accepted it, so say it is ordered. " : "") +
+              order +
               "If they never clearly confirmed, say plainly that nothing was confirmed and he should call to check.",
             [{ role: "user", content: dialogue }]
           );

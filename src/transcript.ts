@@ -37,6 +37,11 @@ export function noReplySummary(history: { role: string; content: string }[]): st
   if (ask < 0) return "No one answered, only a recording or hold. Nothing was ordered or confirmed.";
   if (!lines.slice(ask + 1).some((l) => l.who === "them"))
     return "They picked up, but the call ended before they answered Millie. Nothing was ordered or confirmed.";
+  // Order calls open with the ask, so a recording can come after it. Lines she only held or pressed a key for aren't answers.
+  if (history[0]?.content === PICKED_UP) {
+    const answered = history.some((m, i) => m.role === "user" && m.content !== PICKED_UP && !/^\s*\[(?:WAIT|PRESS [\d*#]+)\]\s*$/.test(history[i + 1]?.content ?? ""));
+    if (!answered) return "No one answered, only a recording or hold. Nothing was ordered or confirmed.";
+  }
   return null;
 }
 
