@@ -1,9 +1,11 @@
 import type { Env } from "./index.ts";
 import { transcriptSig } from "./transcript.ts";
 import { openingError } from "./prompts.ts";
+import { feed } from "./live.ts";
 
 // Place an outbound call toward a goal. Used by /call/start and by Joshua texting "call <number> <goal>".
-export async function dial(env: Env, origin: string, to: string, goal: string): Promise<{ res: Response; data: Record<string, string> }> {
+// hush: a case brief call, which the live feed lists without a word of what was said.
+export async function dial(env: Env, origin: string, to: string, goal: string, hush = false): Promise<{ res: Response; data: Record<string, string> }> {
   const bad = openingError(goal);
   if (bad) return { res: new Response(null, { status: 400 }), data: { message: bad } };
   const voiceUrl = `${origin}/voice/outbound?goal=${encodeURIComponent(goal)}`;
@@ -29,7 +31,10 @@ export async function dial(env: Env, origin: string, to: string, goal: string): 
   const data = await res.json<Record<string, string>>();
   // The goal is kept a day so the end-of-call text can report against it; live is the read-along link.
   if (data.sid) {
-    await env.CONVOS.put(`goal0:${data.sid}`, goal, { expirationTtl: 86400 });
+    await Promise.all([
+      env.CONVOS.put(`goal0:${data.sid}`, goal, { expirationTtl: 86400 }),
+      feed(env, { sid: data.sid, start: { dir: "out", who: to, private: hush } }),
+    ]);
     data.live = await transcriptUrl(env, origin, data.sid);
   }
   return { res, data };

@@ -1,6 +1,7 @@
 export interface Env {
   CONVOS: KVNamespace;
   AI: Ai;
+  LIVE?: DurableObjectNamespace; // the live call feed, src/live.ts
   ANTHROPIC_API_KEY?: string;
   GEMINI_API_KEY?: string;
   ELEVENLABS_API_KEY?: string;
@@ -25,7 +26,9 @@ import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyer
 import { askClaude, inboundPrompt } from "./ai.ts";
 import { ownerPlanCommand, recordAnswer } from "./plan.ts";
 import { dial, startOutboundCall, transcriptUrl, sendSms, sendOutboundSms, notify, setQuiet, loadHistory, saveHistory } from "./outbound.ts";
+import { feed, openFeed, type LiveEvent } from "./live.ts";
 export { parsePortfolio } from "./ai.ts";
+export { LiveFeed } from "./live.ts";
 
 // A confirmed brief: read the case (read only), call the lawyer's own listed number, keep the brief in KV for this call only.
 async function briefCall(env: Env, origin: string, code: string): Promise<string> {
@@ -49,7 +52,7 @@ async function placeBrief(env: Env, origin: string, p: { slot: number; lawyer: s
     env.CONVOS.put(`brief:${sid}`, JSON.stringify({ slot: p.slot, text: withNotes(safeSummary(cases, p.slot, who), notes), items: openItems(cases, p.slot) } satisfies LiveBrief), { expirationTtl: 3600 });
   // "me" calls Joshua's own phone (fixed in config, so it can't be redirected) to brief him.
   if (p.lawyer === "me") {
-    const { data } = await dial(env, origin, env.OWNER_PHONE, p.goal);
+    const { data } = await dial(env, origin, env.OWNER_PHONE, p.goal, true);
     if (!data.sid) return `Couldn't place the call: ${data.message ?? "unknown error"}`;
     await keep(data.sid, { name: "Joshua" });
     return `Calling you about ${file} now.`;
@@ -58,7 +61,7 @@ async function placeBrief(env: Env, origin: string, p: { slot: number; lawyer: s
   if (!lawyer) return `No single lawyer matching "${p.lawyer}" on ${file}. No call placed.`;
   const to = lawyerPhone(lawyer);
   if (!to) return `${lawyer.name} has no phone number in Temida. No call placed.`;
-  const { data } = await dial(env, origin, to, p.goal);
+  const { data } = await dial(env, origin, to, p.goal, true);
   if (!data.sid) return `Couldn't place the call: ${data.message ?? "unknown error"}`;
   await keep(data.sid, lawyer);
   return `Calling ${lawyer.name} about ${file} now. Read along: ${data.live}`;
@@ -145,7 +148,7 @@ async function speak(env: Env, origin: string, text: string) {
 export async function listen(env: Env, origin: string, action: string, prompt: string, inbound: boolean, fr = false, barge = false, again: string[] = [], opening = false) {
   const retry = again.length ? `${action}&amp;again=${opening ? "order" : "still"}` : action;
   const gather = (inner: string, i = 0) =>
-    `<Gather input="speech dtmf" numDigits="1" hints="${fr ? "" : "français, francais, French"}" action="${i ? retry : action}" language="${fr ? "fr-CA" : "en-US"}" speechTimeout="${opening ? 1 : 2}" speechModel="${fr ? "default" : "phone_call"}" timeout="${opening ? 6 : 8}" bargeIn="${barge || i > 0}">${inner}</Gather>`;
+    `<Gather input="speech dtmf" numDigits="1" hints="${fr ? "" : "français, francais, French"}" action="${i ? retry : action}" language="${fr ? "fr-CA" : "en-US"}" speechTimeout="${opening ? 1 : 2}" speechModel="${fr ? "default" : "phone_call"}" timeout="${opening ? 6 : 8}" bargeIn="${barge || i > 0}" partialResultCallback="/voice/partial">${inner}</Gather>`;
   // Outbound calls sit on hold, so silence loops back to /voice/gather instead of hanging up.
   if (!inbound) return [prompt, ...again].map(gather).join("") + `<Redirect>${retry}</Redirect>`;
   const [still, bye] = await Promise.all([
@@ -221,6 +224,9 @@ export default {
       });
     }
 
+    // The Mac app listens here. Read only, see src/live.ts.
+    if (url.pathname === "/live") return openFeed(req, env);
+
     if (req.method !== "POST") return new Response("ok");
 
     const form = await req.formData();
@@ -229,6 +235,15 @@ export default {
 
     if (!(await verifyTwilioSignature(req, env, req.url, params))) {
       return new Response("invalid signature", { status: 403 });
+    }
+
+    // Tell the live feed, without making the caller wait for it.
+    const show = (ev: Omit<LiveEvent, "sid">) => ctx.waitUntil(feed(env, { sid: params.CallSid, ...ev }));
+
+    // Twilio posts half heard words here while someone is still talking. Only the live feed wants them.
+    if (url.pathname === "/voice/partial") {
+      show({ partial: [params.StableSpeechResult, params.UnstableSpeechResult].filter(Boolean).join(" ") });
+      return new Response(null, { status: 204 });
     }
 
     // The number is public, so cap each stranger per day: a spammer can't run up Joshua's Twilio bill.
@@ -300,7 +315,9 @@ export default {
     }
 
     if (url.pathname === "/voice") {
-      return twiml(await listen(env, url.origin, "/voice/gather", await speak(env, url.origin, "Hi, you've reached Joshua's line. I'm Millie, his AI assistant. How can I help? Pour le français, appuyez sur 9."), true));
+      const greeting = "Hi, you've reached Joshua's line. I'm Millie, his AI assistant. How can I help? Pour le français, appuyez sur 9.";
+      show({ start: { dir: "in", who: params.From }, reply: greeting });
+      return twiml(await listen(env, url.origin, "/voice/gather", await speak(env, url.origin, greeting), true));
     }
 
     if (url.pathname === "/voice/outbound") {
@@ -320,6 +337,7 @@ export default {
       }
       // Her opening goes in the history, so she knows the order is already said. If nobody speaks, she says it twice more.
       if (order.length && !ownBrief) await saveHistory(env, params.CallSid, [{ role: "user", content: PICKED_UP }, { role: "assistant", content: hello }]);
+      show({ answered: true, reply: hello });
       const opening = order.length > 0 && !ownBrief;
       const [first, retry] = await Promise.all([speak(env, url.origin, hello), opening ? speak(env, url.origin, order[1]) : ""]);
       return twiml(await listen(env, url.origin, `/voice/gather?goal=${encodeURIComponent(goal)}`, first, false, false, !!ownBrief, opening ? [retry, retry] : [], opening));
@@ -334,23 +352,33 @@ export default {
       const again = goal ? url.searchParams.get("again") : null; // they are answering a repeated line, not the one before it
       // ponytail: hold loop is bounded by the call's TimeLimit, not a counter
       const next = again && !said ? `${action}&amp;again=${again === "order" ? "order" : "still"}` : action;
-      const hold = `<Gather input="speech" action="${next}" speechTimeout="2" speechModel="phone_call" timeout="30" bargeIn="false"></Gather><Redirect>${next}</Redirect>`;
+      const hold = `<Gather input="speech" action="${next}" speechTimeout="2" speechModel="phone_call" timeout="30" bargeIn="false" partialResultCallback="/voice/partial"></Gather><Redirect>${next}</Redirect>`;
       if (!said && goal) return twiml(hold);
       // Inbound callers can switch to French by saying "français"; the choice lasts the call.
       const fr = !goal && (await env.CONVOS.get(`lang:${callSid}`)) === "fr";
       if (!goal && !fr && (/\bfran[cç]ais\b/i.test(said) || params.Digits === "9")) {
         await env.CONVOS.put(`lang:${callSid}`, "fr", { expirationTtl: 3600 });
-        return twiml(await listen(env, url.origin, action, await speak(env, url.origin, "Bonjour, ici Millie, l'assistante de Joshua. Comment puis-je vous aider?"), true, true));
+        const bonjour = "Bonjour, ici Millie, l'assistante de Joshua. Comment puis-je vous aider?";
+        show({ said: said || "Pressed 9 for French", reply: bonjour });
+        return twiml(await listen(env, url.origin, action, await speak(env, url.origin, bonjour), true, true));
       }
-      if (!said) return twiml(await listen(env, url.origin, action, await speak(env, url.origin, fr ? "Pardon, je n'ai pas compris. Pouvez-vous répéter?" : "Sorry, I didn't catch that. Could you say it again?"), true, fr));
+      if (!said) {
+        const what = fr ? "Pardon, je n'ai pas compris. Pouvez-vous répéter?" : "Sorry, I didn't catch that. Could you say it again?";
+        show({ reply: what });
+        return twiml(await listen(env, url.origin, action, await speak(env, url.origin, what), true, fr));
+      }
 
       const history = await loadHistory(env, callSid);
-      if (again) history.push({ role: "assistant", content: (again === "order" && orderLines(goal!)[1]) || STILL_THERE });
+      const asked = again ? (again === "order" && orderLines(goal!)[1]) || STILL_THERE : undefined;
+      if (asked) history.push({ role: "assistant", content: asked });
       history.push({ role: "user", content: said });
+      show({ asked, said });
       // ponytail: hard cap so a stuck call (an IVR loop, two bots) can't run up the Twilio bill forever
       if (history.length > (goal ? 160 : 40)) {
         await saveHistory(env, callSid, history);
-        return twiml((await speak(env, url.origin, "I need to wrap up here. I'll pass all of this to Joshua. Goodbye.")) + "<Hangup/>");
+        const wrap = "I need to wrap up here. I'll pass all of this to Joshua. Goodbye.";
+        show({ reply: wrap });
+        return twiml((await speak(env, url.origin, wrap)) + "<Hangup/>");
       }
       const briefRaw = goal && (await env.CONVOS.get(`brief:${callSid}`));
       const brief: LiveBrief | null = briefRaw ? JSON.parse(briefRaw) : null;
@@ -361,7 +389,9 @@ export default {
         reply = await askClaude(env, system, history);
       } catch (e) {
         console.log("voice reply failed:", String(e));
-        return twiml(await speak(env, url.origin, "Sorry, I'm having trouble right now. I'll let Joshua know you called. Goodbye.") + "<Hangup/>");
+        const sorry = "Sorry, I'm having trouble right now. I'll let Joshua know you called. Goodbye.";
+        show({ reply: sorry });
+        return twiml(await speak(env, url.origin, sorry) + "<Hangup/>");
       }
       // Brief calls: [NOTE: ...] goes to Temida's journal and into this call's brief, so Millie stops repeating what he corrected.
       if (brief) {
@@ -401,12 +431,14 @@ export default {
       if (!goal && reply.includes("[TRANSFER]") && (await env.CONVOS.get("quiet"))) {
         const line = "Joshua isn't taking calls right now, but I've saved your message and he'll see it as soon as he's back. Goodbye.";
         history.push({ role: "assistant", content: line });
+        show({ reply: line });
         await saveHistory(env, callSid, history);
         return twiml((await speak(env, url.origin, line)) + "<Hangup/>");
       }
       if (reply.includes("[TRANSFER]")) {
         const line = reply.replace("[TRANSFER]", "").trim() || "One moment, I'll try to connect you to Joshua.";
         history.push({ role: "assistant", content: line });
+        show({ reply: line, note: "Ringing Joshua" });
         await saveHistory(env, callSid, history);
         await sendSms(env, env.OWNER_PHONE, goal ? `Call to ${params.To} needs you to verify. Pick up, verify, then hang up and Millie takes over again: ${said}` : `Urgent call from ${params.From}, ringing you now: ${said}`);
         const back = goal ? `/voice/transferred?goal=${encodeURIComponent(url.searchParams.get("goal") ?? "")}` : "/voice/transferred";
@@ -419,6 +451,7 @@ export default {
       reply = goal ? spokenCap(cb.reply) : cb.reply;
       if (cb.callback) await notify(env, `Callback requested by ${params.From}: ${cb.callback.when}, about ${cb.callback.why}`);
       history.push({ role: "assistant", content: reply });
+      show({ reply });
       await saveHistory(env, callSid, history);
 
       if (goal && reply.includes("[WAIT]")) return twiml(hold);
@@ -439,20 +472,22 @@ export default {
         const line = joined ? "Thanks, I'm back. Now that he's verified, what can you offer on his account?" : "Joshua couldn't pick up, so let's continue with the general numbers.";
         const history = await loadHistory(env, params.CallSid);
         history.push({ role: "assistant", content: (joined ? "(Joshua joined, verified, and left. Do not transfer again.) " : "(Joshua did not answer. Do not transfer again.) ") + line });
+        show({ asked: line });
         await saveHistory(env, params.CallSid, history);
         return twiml(await listen(env, url.origin, `/voice/gather?goal=${encodeURIComponent(goal)}`, await speak(env, url.origin, line), false));
       }
       if (params.DialCallStatus === "completed") return twiml("<Hangup/>");
-      return twiml(
-        (await speak(env, url.origin, "Joshua couldn't pick up, but he has your message and will get back to you as soon as he can. Goodbye.")) +
-          "<Hangup/>"
-      );
+      const sorry = "Joshua couldn't pick up, but he has your message and will get back to you as soon as he can. Goodbye.";
+      show({ reply: sorry });
+      return twiml((await speak(env, url.origin, sorry)) + "<Hangup/>");
     }
 
     // Twilio calls this when any call ends, hang-ups included, so every call reaches Joshua.
     if (url.pathname === "/voice/status") {
+      show({ end: params.CallStatus || "completed" });
       const history = await loadHistory(env, params.CallSid);
       let said = history.filter((m) => m.role === "user").map((m) => m.content).join(" / ");
+      const raw = said;
       const outbound = params.Direction?.startsWith("outbound");
       const who = outbound ? `Call to ${params.To}` : `Call from ${params.From}`;
       // Outbound: report against the goal from the whole dialogue. Inbound: long calls become one line.
@@ -498,6 +533,7 @@ export default {
       const meta = { kind: outbound ? "Call to" : "Call from", who: outbound ? params.To : params.From, at: Date.now(), line: said.slice(0, 140) };
       await env.CONVOS.delete(`brief:${params.CallSid}`);
       if (history.length) await env.CONVOS.put(`t:${params.CallSid}`, JSON.stringify(history), { expirationTtl: 86400 * 7, metadata: meta });
+      if (said !== raw) show({ summary: said }); // short calls have no summary, the words are right there
       const link = history.length ? ` ${await transcriptUrl(env, url.origin, params.CallSid)}` : "";
       await notify(env, said ? `${who}: ${said}${link}` : `Missed call from ${params.From}, nothing said.`);
       return new Response("ok");

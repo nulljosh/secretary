@@ -167,3 +167,42 @@ test("the pick up marker never shows as something they said", async () => {
   assert.deepEqual(cleanTranscript(h), [{ who: "millie", text: "One roll, please." }]);
   assert.match(noReplySummary(h), /before they answered/);
 });
+
+test("the live feed builds a call line by line", async () => {
+  const { applyEvent, partialFor } = await import("../src/live.ts");
+  let c = applyEvent(undefined, { sid: "CA1", start: { dir: "out", who: "+16045550123" } }, 1);
+  assert.equal(c.state, "ringing");
+  c = applyEvent(c, { sid: "CA1", answered: true, reply: "One roll, please." }, 2);
+  assert.equal(c.state, "live");
+  assert.equal(partialFor(c, "sure that will"), "sure that will");
+  c = applyEvent(c, { sid: "CA1", asked: "Can you hear me?", said: "Sure, twenty minutes." }, 3);
+  assert.equal(partialFor(c, "Sure, twenty"), null); // arrived after the whole line
+  c = applyEvent(c, { sid: "CA1", reply: "[PRESS 1]" }, 4);
+  c = applyEvent(applyEvent(c, { sid: "CA1", reply: "[WAIT]" }, 5), { sid: "CA1", reply: "[WAIT]" }, 6);
+  assert.deepEqual(c.lines.map((l) => `${l.who}: ${l.text}`), ["millie: One roll, please.", "millie: Can you hear me?", "them: Sure, twenty minutes.", "note: Pressed 1", "note: On hold"]);
+  c = applyEvent(c, { sid: "CA1", end: "completed" }, 7);
+  c = applyEvent(c, { sid: "CA1", summary: "Ordered." }, 9);
+  assert.equal([c.state, c.ended, c.summary].join(), "ended,7,Ordered.");
+  assert.equal(applyEvent(c, { sid: "CA1", answered: true }, 10).state, "ended"); // a late event can't reopen it
+});
+
+test("a case call is listed on the live feed without a word of it", async () => {
+  const { applyEvent, partialFor } = await import("../src/live.ts");
+  assert.equal(applyEvent(undefined, { sid: "CA2", said: "secret" }, 1), null); // never announced, so dropped
+  let c = applyEvent(undefined, { sid: "CA2", start: { dir: "out", who: "+16045550123", private: true } }, 1);
+  c = applyEvent(c, { sid: "CA2", answered: true, reply: "secret", said: "secret", asked: "secret", note: "secret", summary: "secret" }, 2);
+  assert.ok(!JSON.stringify(c).includes("secret"));
+  assert.equal(partialFor(c, "secret"), null);
+});
+
+test("the app's key can watch calls but not place them", async () => {
+  const { liveOk } = await import("../src/live.ts");
+  const { triggerOk } = await import("../src/outbound.ts");
+  const { transcriptSig } = await import("../src/transcript.ts");
+  const env = { TRIGGER_SECRET: "main", MACHINE_TRIGGER: "imac" };
+  const key = `Bearer ${await transcriptSig("imac", "live")}`;
+  assert.ok(await liveOk(key, env));
+  assert.ok(!triggerOk(key, env));
+  assert.ok(!(await liveOk("Bearer imac", env)));
+  assert.ok(!(await liveOk("", {})));
+});

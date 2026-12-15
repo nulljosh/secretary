@@ -3,3 +3,4 @@ node_modules/
 .trigger_secret.local
 .brief_trigger.local
 .dev.vars
+macos/build/

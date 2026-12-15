@@ -4,23 +4,28 @@ Each line ships on its own, tested and deployed.
 
 ## Done
 
+- [x] **Live calls app.** A Mac window that shows every call word by word (2026-12-15).
+
 
 ## Next
 
-- [ ] **Calendar free/busy.** Fill the `status` key from his calendar so he never has to type it.
 - [ ] **Fun ideas.** Local events lookup so "what should we do tonight" gets real suggestions.
 
 
-## Next: move calls to ElevenLabs Agents (weekend of 2026-10-31)
+## Next: gaps against ElevenLabs (checked 2026-12-15)
 
-Goal: callers get ElevenLabs' streaming voice agent (fast, interruptible), and Secretary keeps texts, forwards, summaries and outbound.
+Reception.ai, their ready-made receptionist, is US$29 a month for 75 minutes, doesn't hold text conversations, and has no outbound errands that we found. The one to use is ElevenAgents (US$6 a month for 75 minutes, then US$0.08 a minute, plus the AI and the phone line). In this order:
 
-- [ ] **Minutes.** Starter refills on 2026-11-02 to 75 call minutes a month; build and test after that instead of upgrading.
-- [ ] **Agent.** Create a Millie agent in ElevenLabs: prompt and known callers from `src/prompts.ts`, Bella voice, English and French.
-- [ ] **Number.** Import +1 604 262 1424 into ElevenLabs through its native Twilio integration so inbound calls go to the agent. Texts stay on the Worker's `/sms`.
-- [ ] **Post-call webhook.** ElevenLabs posts the transcript to a new `/el/postcall` on the Worker, which texts Joshua the summary, saves the transcript link and updates caller memory, as `/voice/status` does today.
-- [ ] **Tools.** Agent tools that call the Worker: transfer to Joshua when urgent (respecting quiet hours), take a callback, look up the project list.
-- [ ] **Outbound.** Point `call <number> <goal>` at the ElevenLabs outbound call API, with the goal as a dynamic variable.
-- [ ] **Cut over.** Keep the Twilio `/voice` path as a fallback until ElevenLabs has handled a week of real calls, then delete it.
+- [ ] **Interruptible inbound calls.** Put an ElevenLabs agent on inbound calls so Millie answers faster and can be cut off.
+  - Twilio keeps calling the Worker, which screens the caller and then hands over with their register-call. A native number import would take the texts too and skip blocks, daily caps and the spoof check.
+  - Register-call has no transfer of its own, so prototype ringing Joshua through a tool that redirects the live Twilio call first.
+  - Post-call webhook: summary text, transcript link, caller memory and the live feed, as `/voice/status` does today.
+  - Before cutting over: keep recordings off, set retention to 7 days, and update the greeting and both privacy pages, which say ElevenLabs never gets a caller's words.
+- [ ] **Calendar free/busy.** Build it here: fill the `status` key from his calendar so he never has to type it.
+- [ ] **Voicemail detection** on outbound calls, from Twilio (under a cent a call).
+- [ ] **Practice conversations.** Simulated callers that run before a deploy, including a difficult store.
+- [ ] **Languages.** Switch by itself to whatever the caller speaks, once inbound is on ElevenLabs.
+
+Outbound errands stay on Twilio: handing a call to Joshua for a PIN and taking it back isn't documented there.
 
 ## Ingested 2026-11-13

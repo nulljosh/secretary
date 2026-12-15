@@ -11,6 +11,15 @@ kv_namespaces = [
 [ai]
 binding = "AI"
 
+# The live call feed for the Mac app (src/live.ts)
+[[durable_objects.bindings]]
+name = "LIVE"
+class_name = "LiveFeed"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveFeed"]
+
 # secrets (set with: wrangler secret put <NAME>)
 #   ANTHROPIC_API_KEY   - Claude API key
 #   TWILIO_AUTH_TOKEN   - from Twilio console, verifies inbound webhooks + authenticates outbound Calls API
