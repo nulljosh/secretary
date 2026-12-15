@@ -50,7 +50,7 @@ test("replies can't break the TwiML", () => {
 test("a call never ends on one pause", async () => {
   const twiml = await listen({}, "https://x", "/voice/gather", "<Say>Hi</Say>", true);
   assert.equal((twiml.match(/<Gather /g) || []).length, 2);
-  assert.match(twiml, /bargeIn="false"/);
+  assert.doesNotMatch(twiml, /bargeIn="false"/); // talking over her stops her
   assert.match(twiml, /Are you still there\?/);
   assert.match(twiml, /let Joshua know you called\. Goodbye\.<\/Say>$/);
   const outbound = await listen({}, "https://x", "/voice/gather?goal=x", "<Say>Hi</Say>", false);
@@ -125,13 +125,13 @@ test("order calls open with the order and repeat it instead of going silent", as
   assert.equal(retry, "Hi, can you hear me? One roll for pickup, please.");
   assert.match(orderLines("APPROVED ORDER: x")[0], /AI assistant/);
   assert.deepEqual(orderLines('cancel the gym. OPENING: "Hi"'), []);
-  const twiml = await listen({}, "https://x", "/voice/gather?goal=x", "<Say>A</Say>", false, false, false, ["<Say>B</Say>", "<Say>B</Say>"], true);
+  const twiml = await listen({}, "https://x", "/voice/gather?goal=x", "<Say>A</Say>", false, false, ["<Say>B</Say>", "<Say>B</Say>"], true);
   const gathers = twiml.match(/<Gather [^>]*>/g);
   assert.equal(gathers.length, 3);
   assert.match(gathers[0], /goal=x" .*speechTimeout="1".*timeout="6" bargeIn="false"/);
   assert.match(gathers[1], /goal=x&amp;again=order" .*bargeIn="true"/); // a person can talk over a repeat
   assert.match(twiml, /<Redirect>[^<]*again=order<\/Redirect>/);
-  const reply = await listen({}, "https://x", "/voice/gather?goal=x", "<Say>A</Say>", false, false, false, ["<Say>B</Say>"]);
+  const reply = await listen({}, "https://x", "/voice/gather?goal=x", "<Say>A</Say>", false, false, ["<Say>B</Say>"]);
   assert.match(reply, /speechTimeout="2".*timeout="8".*again=still/);
 });
 

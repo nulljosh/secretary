@@ -5,6 +5,13 @@ import { parseReply, parseStatus, applyStatus } from "./screen.ts";
 // Names Joshua can use instead of numbers in plan, confirm and reply.
 export const CONTACTS: Record<string, string> = { mom: "+16045550101", dad: "+16042400180" };
 
+// How a number reads in a text to Joshua: Mom, or 604 555 0199.
+export function nameFor(number: string): string {
+  const who = Object.entries(CONTACTS).find(([, n]) => n === number)?.[0];
+  if (who) return who[0].toUpperCase() + who.slice(1);
+  return /^\+1\d{10}$/.test(number) ? number.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "$1 $2 $3") : number || "Unknown number";
+}
+
 type Plan = { q: string; who: Record<string, string | null> };
 const TTL = { expirationTtl: 86400 * 2 };
 

@@ -207,3 +207,69 @@ test("a control word without its brackets is never spoken", async () => {
   assert.equal(bracket("One moment. [TRANSFER]"), "One moment. [TRANSFER]");
   assert.equal(bracket("Please wait, the press 2 option"), "Please wait, the press 2 option");
 });
+
+const historyOf = async (r) => (await r.env.CALL.get("CA1").fetch("https://call/history")).json();
+
+test("what they talked over is cut from what she thinks she said", async (t) => {
+  const { cutShort } = await import("../src/turn.ts");
+  const line = "I can book Friday at ten, and the address is twelve Main Street in Langley.";
+  assert.equal(cutShort(line, 2900), "I can book Friday at ten…");
+  assert.equal(cutShort(line, 60000), line);
+  assert.equal(cutShort("[WAIT]", 100), "[WAIT]");
+  assert.equal(cutShort(line, 0), "I…");
+  const r = await rig([line, "Sure, Monday then.", "Bye now, goodbye."]);
+  t.after(r.done);
+  let x = await r.hook("/voice", them);
+  assert.match(x, /bargeIn="true"/);
+  x = await r.hook(r.next(x), { ...them, SpeechResult: "when can you come" });
+  x = await r.hook(r.next(x), { ...them, SpeechResult: "No not Friday" }); // at once, so she was barely heard
+  assert.match(x, /Monday/);
+  assert.match(r.systems[1], /talked over you/);
+  assert.doesNotMatch(r.systems[0], /talked over you/);
+  assert.equal((await historyOf(r))[1].content, "I…");
+});
+
+test("she stays after her goodbye until they say theirs, or a few seconds pass", async (t) => {
+  const r = await rig(["He'll call you back. Goodbye.", "It's jaybulb dot com. Goodbye.", "Glad to help. Goodbye."]);
+  t.after(r.done);
+  let x = await r.hook("/voice", them);
+  x = await r.hook(r.next(x), { ...them, SpeechResult: "just have him call me" });
+  assert.match(x, /Goodbye\.<\/Say><\/Gather><Hangup\/>/); // still listening, then hangs up by herself
+  assert.match(x, /timeout="4"/);
+  const polite = await r.hook(r.next(x), { ...them, CallSid: "CA1", SpeechResult: "Okay thanks, you too." });
+  assert.match(polite, /Goodbye!<\/Say><Hangup\/>/);
+  assert.equal(r.systems.length, 1); // no need to think about that one
+});
+
+test("one more question after the goodbye gets an answer, and their bye ends it", async (t) => {
+  const r = await rig(["He'll call you back. Goodbye.", "It's jaybulb dot com. Anything else?", "Glad to help. Goodbye."]);
+  t.after(r.done);
+  let x = await r.hook("/voice", them);
+  x = await r.hook(r.next(x), { ...them, SpeechResult: "just have him call me" });
+  x = await r.hook(r.next(x), { ...them, SpeechResult: "oh wait what's his website" });
+  assert.match(x, /jaybulb dot com/);
+  x = await r.hook(r.next(x), { ...them, SpeechResult: "No that's all, bye." });
+  assert.match(x, /Glad to help\. Goodbye\.<\/Say><Hangup\/>/);
+});
+
+test("closing words are told from the rest", async () => {
+  const { isBye, onlyPolite } = await import("../src/lines.ts");
+  for (const s of ["bye", "Okay, bye bye", "no that's it", "nope, I'm good thanks", "have a good one", "Au revoir"]) assert.ok(isBye(s), s);
+  for (const s of ["that's all the roofs we do", "that's it for Friday, what about Monday", "goodness", "is he good"]) assert.ok(!isBye(s), s);
+  assert.ok(onlyPolite("Okay, thank you so much!"));
+  assert.ok(!onlyPolite("okay how much"));
+});
+
+test("a call ends in one short text with a short link that opens", async (t) => {
+  const r = await rig(["Got it. Anything else?", "Goodbye."]);
+  t.after(r.done);
+  let x = await r.hook("/voice", them);
+  x = await r.hook(r.next(x), { ...them, SpeechResult: "tell him the part is in" });
+  await r.hook("/voice/status", { ...them, CallStatus: "completed", Direction: "inbound" });
+  assert.match(r.texts[0], /^604 555 0199: tell him the part is in secretary\.jaybulb\.com\/t\/[0-9a-f]{12}$/);
+  const page = await worker.fetch(new Request("https://" + r.texts[0].split(" ").at(-1)), r.env, {});
+  assert.match(await page.text(), /the part is in/);
+  assert.equal((await worker.fetch(new Request("https://secretary.jaybulb.com/t/0123456789ab"), r.env, {})).status, 404);
+  await r.hook("/voice/status", { From: "+16045550111", CallStatus: "completed", Direction: "inbound" });
+  assert.equal(r.texts.length, 1); // her own test calls stay quiet
+});

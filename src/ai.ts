@@ -60,7 +60,7 @@ export async function inboundPrompt(env: Env, spoken: boolean, from = "") {
     base +
     " Joshua Trommel is an indie developer in Langley, BC, near Vancouver. His portfolio is jaybulb.com. If someone asks what he " +
     "makes or about one of his apps, answer from this list only and point them to the link. Asked broadly, lead with his " +
-    "two main projects, Joshua Tree and Turing, then name two or three apps. Asked for a filter (free, on the App Store, games), check every row and list all that match." +
+    "two main projects, Joshua Tree and Turing, then name two or three apps. Asked for a filter (free, on the App Store, games), check every row and list all that match. Say what an app does in the words of its row and never guess more; a game is a row that says game, trivia, RPG or platformer." +
     (spoken ? " On a call, say links as words, like epiphany dot jaybulb dot com, and never read out long URLs." : "") +
     "\n\nJoshua's projects:\n" + (spoken ? spokenList(list) : list)
   );

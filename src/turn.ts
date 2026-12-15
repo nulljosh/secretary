@@ -2,9 +2,9 @@ import type { Env } from "./index.ts";
 import { askClaude, inboundPrompt, ownerCall, quickAnswer, timed } from "./ai.ts";
 import type { LiveBrief } from "./cases.ts";
 import { remembered } from "./extras.ts";
-import { orderLines, STILL_THERE } from "./lines.ts";
+import { isBye, isGoodbye, onlyPolite, orderLines, STILL_THERE } from "./lines.ts";
 import { runOwnerTags, savesSomething, wantsUnlock } from "./owner.ts";
-import { outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
+import { isApprovedOrder, outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
 import { takeCallback } from "./screen.ts";
 import { speak, spokenCap } from "./voice.ts";
 
@@ -23,6 +23,17 @@ export type Thought = {
   voiced?: { text: string; xml: string };
 };
 
+// What they heard of her last line before they talked over it: she speaks about 15 characters a second, and the words
+// that stopped her take about 1.2 s to get here. The line is kept as far as she got, so she never assumes the rest landed.
+export function cutShort(line: string, ms: number): string {
+  const heard = Math.max(0, Math.round(((ms - 1200) / 1000) * 15));
+  if (line.includes("[") || heard > line.length - 12) return line;
+  return `${line.slice(0, Math.max(line.lastIndexOf(" ", heard), line.indexOf(" "), 1)).replace(/[\s,.!?;:]+$/, "")}…`;
+}
+const CUT_OFF =
+  " They just talked over you: your last line stopped at the … and they never heard the rest. Answer what they said first, in a few words. " +
+  "If it was only an mhm or an okay, carry on from where you stopped. Never start the old line over.";
+
 const PAUSE = 500; // ms without a new word before she starts on an answer
 // Models drop the brackets now and then, and a bare WAIT would be read out loud.
 export const bracket = (reply: string) => reply.replace(/(?<![\[\w])(WAIT|TRANSFER|UNLOCK|WEATHER|PRESS [\d*#]+)(?![\w\]])/g, "[$1]");
@@ -40,12 +51,17 @@ export async function think(env: Env, t: Turn, before: Msg[], stillWanted = () =
   const asked = t.again && goal ? (t.again === "order" && orderLines(goal)[1]) || STILL_THERE : undefined;
   const history: Msg[] = [...before, ...(asked ? [{ role: "assistant" as const, content: asked }] : []), { role: "user", content: t.said }];
   const base = { history, asked, brief, toOwner };
+  const mine = history.at(-2)?.content ?? "";
+  if (isGoodbye(mine) && (isBye(t.said) || onlyPolite(t.said))) {
+    const text = lang === "fr" ? "Au revoir!" : "Goodbye!";
+    return { ...base, reply: text, voiced: { text, xml: await speak(env, t.origin, text) } };
+  }
   try {
     const system = goal
       ? toOwner ? ownerBriefPrompt(goal, brief!.text, await remembered(env.CONVOS)) : outboundSystemPrompt(goal, brief?.text)
       : t.boss ? await ownerCall(env, t.open)
       : (await inboundPrompt(env, true, t.from)) + (lang === "fr" ? " The caller chose French: reply only in French." : "");
-    let reply = bracket(await askClaude(env, system, history, true));
+    let reply = bracket(await askClaude(env, system + (mine.endsWith("…") ? CUT_OFF : ""), history, true));
     if (t.boss && !t.open && wantsUnlock(reply)) reply = "[UNLOCK]";
     else if (t.boss && !savesSomething(reply)) reply = await runOwnerTags(reply, env.CONVOS, quickAnswer(env)); // weather and Samantha only look things up
     const text = goal ? spokenCap(reply) : takeCallback(reply).reply;
@@ -62,6 +78,7 @@ export class CallTurn {
   env: Env;
   guess?: { key: string; thought: Promise<Thought> };
   heard = 0; // goes up with every new word, so an older pause knows it's stale
+  spoke?: { at: number; heard?: number }; // when her last line went out, and how long it ran before they talked
   answered = { said: "", raw: "", at: 0 };
   constructor(state: DurableObjectState, env: Env) {
     this.state = state;
@@ -73,19 +90,22 @@ export class CallTurn {
     if (path === "/history") {
       if (req.method === "GET") return Response.json(await this.history());
       this.guess = undefined; // whatever she was working on was for the conversation before this
-      await this.state.storage.put("history", await req.json());
+      const history = await req.json<Msg[]>();
+      this.spoke = { at: Date.now() };
+      await this.state.storage.put("history", history);
       await this.state.storage.setAlarm(Date.now() + 3600_000);
       return new Response("ok");
     }
     const { wait, ...t } = await req.json<Turn & { wait: number }>();
     const key = JSON.stringify([flat(t.said), t.goal, t.open, t.again]);
+    if (this.spoke && path !== "/more") this.spoke.heard ??= Date.now() - this.spoke.at;
     if (path === "/heard") {
       const late = Date.now() - this.answered.at < 3000 && this.answered.said.startsWith(flat(t.said));
       if (late || this.guess?.key === key) return new Response("ok");
       const n = ++this.heard;
       await new Promise((r) => setTimeout(r, PAUSE));
       if (n !== this.heard) return new Response("ok");
-      const thought = this.history().then((h) => think(this.env, t, h, () => n === this.heard));
+      const thought = this.before(t).then((h) => think(this.env, t, h, () => n === this.heard));
       this.guess = { key, thought };
       await thought;
       return new Response("ok");
@@ -95,7 +115,7 @@ export class CallTurn {
     const ready = path === "/more" || this.guess?.key === key;
     if (!ready) {
       this.heard++;
-      this.guess = { key, thought: this.history().then((h) => think(this.env, t, h)) };
+      this.guess = { key, thought: this.before(t).then((h) => think(this.env, t, h)) };
     }
     if (path === "/answer") {
       console.log(ready ? "head start used" : "no head start");
@@ -111,6 +131,14 @@ export class CallTurn {
 
   async history(): Promise<Msg[]> {
     return (await this.state.storage.get<Msg[]>("history")) ?? [];
+  }
+
+  // The history with her last line cut where they talked over it. An order's opening line can't be talked over, and a goodbye
+  // stays whole: "okay, bye" over the end of it still ends the call.
+  async before(t: Turn): Promise<Msg[]> {
+    const h = await this.history(), last = h.at(-1);
+    if (last?.role !== "assistant" || isGoodbye(last.content) || this.spoke?.heard === undefined || (h.length <= 2 && t.goal && isApprovedOrder(t.goal))) return h;
+    return [...h.slice(0, -1), { ...last, content: cutShort(last.content, this.spoke.heard) }];
   }
 
   // An hour after the last word. The copy Joshua reads is kept apart, for 7 days.
