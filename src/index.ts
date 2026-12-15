@@ -23,7 +23,7 @@ import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked
 import { isApprovedOrder, openingLine, declinedOrder, outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
 import { runTags, remembered } from "./extras.ts";
 import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief, openItems, matchItem, takeDone, tickItem, noteSettles } from "./cases.ts";
-import { askClaude, inboundPrompt, ownerCall } from "./ai.ts";
+import { askClaude, inboundPrompt, ownerCall, timed } from "./ai.ts";
 import { attested, codeFor, passFor, runOwnerTags, spokenDigits, TRIES, wantsUnlock } from "./owner.ts";
 import { ownerPlanCommand, recordAnswer } from "./plan.ts";
 import { dial, startOutboundCall, transcriptUrl, sendSms, sendOutboundSms, notify, setQuiet, loadHistory, saveHistory } from "./outbound.ts";
@@ -113,13 +113,14 @@ function polly(text: string) {
 
 // ElevenLabs voice when it has credit, cached by text so the greeting and other fixed lines are paid for once.
 // Twilio fetches the mp3 from /audio/<id>. Any failure (out of credit, slow) falls back to Polly.
-async function speak(env: Env, origin: string, text: string) {
+// fresh: a line she just made up, so don't spend 200 ms checking whether it's already recorded.
+async function speak(env: Env, origin: string, text: string, fresh = false) {
   if (env.ELEVENLABS_API_KEY) {
     try {
       const hash = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(env.ELEVENLABS_VOICE + text));
       const id = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
-      if (!(await env.CONVOS.get(`audio:${id}`, "arrayBuffer"))) {
-        const res = await fetch(
+      if (fresh || !(await env.CONVOS.get(`audio:${id}`, "arrayBuffer"))) {
+        const res = await timed("voice", fetch(
           `https://api.elevenlabs.io/v1/text-to-speech/${env.ELEVENLABS_VOICE}?output_format=mp3_22050_32`,
           {
             method: "POST",
@@ -127,9 +128,10 @@ async function speak(env: Env, origin: string, text: string) {
             body: JSON.stringify({ text, model_id: "eleven_flash_v2_5" }),
             signal: AbortSignal.timeout(5000),
           }
-        );
+        ));
         if (!res.ok) throw new Error(`elevenlabs ${res.status}: ${(await res.text()).slice(0, 200)}`);
-        await env.CONVOS.put(`audio:${id}`, await res.arrayBuffer(), { expirationTtl: 86400 * 7 });
+        const mp3 = await timed("voice body", res.arrayBuffer());
+        await timed("voice save", env.CONVOS.put(`audio:${id}`, mp3, { expirationTtl: 86400 * 7 }));
       }
       return `<Play>${origin}/audio/${id}</Play>`;
     } catch (e) {
@@ -421,7 +423,7 @@ export default {
         return twiml(await listen(env, url.origin, action, await speak(env, url.origin, what), true, fr));
       }
 
-      const history = await loadHistory(env, callSid);
+      const history = await timed("history", loadHistory(env, callSid));
       const asked = again ? (again === "order" && orderLines(goal!)[1]) || STILL_THERE : undefined;
       if (asked) history.push({ role: "assistant", content: asked });
       history.push({ role: "user", content: said });
@@ -436,9 +438,11 @@ export default {
       const briefRaw = goal && (await env.CONVOS.get(`brief:${callSid}`));
       const brief: LiveBrief | null = briefRaw ? JSON.parse(briefRaw) : null;
       const toOwner = !!brief && params.To === env.OWNER_PHONE;
+      const t0 = Date.now();
       const system = goal ? (toOwner ? ownerBriefPrompt(goal, brief!.text, await remembered(env.CONVOS)) : outboundSystemPrompt(goal, brief?.text)) : boss ? await ownerCall(env, open) : (await inboundPrompt(env, true, params.From)) + (fr ? " The caller chose French: reply only in French." : "");
       let reply: string;
       const began = Date.now();
+      console.log(`ms prompt ${began - t0}`);
       try {
         reply = await askClaude(env, system, history);
         if (boss && !open && wantsUnlock(reply)) reply = "[UNLOCK]";
@@ -450,7 +454,7 @@ export default {
         return twiml(await speak(env, url.origin, sorry) + "<Hangup/>");
       }
       // Joshua cut in from the app while this was being written: Twilio has moved on, so it was never said.
-      if (((await liveCall(env, callSid))?.took ?? 0) > began) return twiml("");
+      if (((await timed("live check", liveCall(env, callSid)))?.took ?? 0) > began) return twiml("");
       if (reply === "[UNLOCK]") {
         const first = !tries;
         if (first) await sendSms(env, env.OWNER_PHONE, `Secretary code ${await codeFor(env, callSid)}. Read it to Millie on the call you're on. Not on a call? Someone is using your number, so ignore this.`);
@@ -518,14 +522,14 @@ export default {
       if (cb.callback) await notify(env, `Callback requested by ${params.From}: ${cb.callback.when}, about ${cb.callback.why}`);
       history.push({ role: "assistant", content: reply });
       show({ reply });
-      await saveHistory(env, callSid, history);
+      const saved = timed("history save", saveHistory(env, callSid, history)); // waited for below, while the voice is made
 
-      if (goal && reply.includes("[WAIT]")) return twiml(hold);
+      if (goal && reply.includes("[WAIT]")) return await saved, twiml(hold);
       const press = goal && reply.match(/\[PRESS ([0-9*#]+)\]/);
-      if (press) return twiml(`<Play digits="${press[1]}"></Play>` + hold);
-      if (isGoodbye(reply)) return twiml(await speak(env, url.origin, reply) + "<Hangup/>");
+      if (press) return await saved, twiml(`<Play digits="${press[1]}"></Play>` + hold);
+      if (isGoodbye(reply)) return await saved, twiml(await speak(env, url.origin, reply, true) + "<Hangup/>");
       const order = !!goal && !brief && isApprovedOrder(goal);
-      const [voiced, still] = await Promise.all([speak(env, url.origin, reply), order ? speak(env, url.origin, STILL_THERE) : ""]);
+      const [voiced, still] = await Promise.all([speak(env, url.origin, reply, true), order ? speak(env, url.origin, STILL_THERE) : "", saved]);
       return twiml(await listen(env, url.origin, action, voiced, !goal, fr, toOwner, order ? [still] : []));
     }
 

@@ -62,6 +62,16 @@ export async function inboundPrompt(env: Env, spoken: boolean, from = "") {
   );
 }
 
+// How long each step of a reply took, one log line each: npx wrangler tail --search "ms "
+export async function timed<T>(what: string, job: Promise<T>): Promise<T> {
+  const t = Date.now();
+  try {
+    return await job;
+  } finally {
+    console.log(`ms ${what} ${Date.now() - t}`);
+  }
+}
+
 let claudeKeyDead = false; // set on a 401, so a bad key costs one slow reply, not every reply
 
 // Claude when a key is set and has credit, then Gemini (free tier), then Workers AI (free daily quota, resets 00:00 UTC).
@@ -69,31 +79,57 @@ export async function askClaude(env: Env, system: string, history: { role: "user
   const messages = [{ role: "system", content: system }, ...history];
   if (env.ANTHROPIC_API_KEY && !claudeKeyDead) {
     try {
-      return await askAnthropic(env, system, history);
+      return await timed("claude", askAnthropic(env, system, history));
     } catch (e) {
       if (String(e).includes("anthropic 401")) claudeKeyDead = true;
       console.log("claude failed:", String(e));
     }
   }
-  // Each Gemini model has its own free rate limit, so a burst that trips one falls through to the next.
-  for (const model of env.GEMINI_API_KEY ? ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"] : []) {
-    try {
-      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${env.GEMINI_API_KEY}` },
-        body: JSON.stringify({ model, messages, max_tokens: 300 }),
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!res.ok) throw new Error(`${model} ${res.status}: ${(await res.text()).slice(0, 200)}`);
-      const data: any = await res.json();
-      const text = data.choices?.[0]?.message?.content?.trim();
-      if (text) return text;
-    } catch (e) {
-      console.log("gemini failed:", String(e));
-    }
+  // Gemini usually answers in under a second but now and then takes several, so after 1.2 s the second model is asked too
+  // and the first answer wins. Each model has its own free rate limit, so a burst that trips one also falls to the other.
+  if (env.GEMINI_API_KEY) {
+    const text = await firstAnswer(["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"].map((model) => () => askGemini(env, model, messages)), 1200);
+    if (text) return text;
   }
-  const out: any = await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast", { messages, max_tokens: 300 });
+  const out: any = await timed("workers-ai", env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast", { messages, max_tokens: 300 }));
   return out.response?.trim() || "Sorry, I'm having trouble right now.";
+}
+
+// Starts the first try, and the next one once that fails or has kept us waiting. First real answer wins; "" if none do.
+export function firstAnswer(tries: (() => Promise<string>)[], wait: number): Promise<string> {
+  return new Promise((resolve) => {
+    let next = 0, running = 0, done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (text: string) => {
+      done = true;
+      clearTimeout(timer);
+      resolve(text);
+    };
+    const start = () => {
+      clearTimeout(timer);
+      if (next >= tries.length) return running ? undefined : finish("");
+      running++;
+      const job = tries[next++]();
+      if (next < tries.length) timer = setTimeout(start, wait);
+      job.catch((e) => (console.log("gemini failed:", String(e)), "")).then((text) => {
+        running--;
+        if (!done) text ? finish(text) : start();
+      });
+    };
+    start();
+  });
+}
+
+async function askGemini(env: Env, model: string, messages: { role: string; content: string }[]): Promise<string> {
+  const res = await timed(model, fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${env.GEMINI_API_KEY}` },
+    body: JSON.stringify({ model, messages, max_tokens: 300 }),
+    signal: AbortSignal.timeout(6000),
+  }));
+  if (!res.ok) throw new Error(`${model} ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const data: any = await res.json();
+  return data.choices?.[0]?.message?.content?.trim() ?? "";
 }
 
 async function askAnthropic(env: Env, system: string, history: { role: "user" | "assistant"; content: string }[]) {

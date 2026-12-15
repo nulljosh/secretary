@@ -212,3 +212,18 @@ test("the project list still reads without prices", () => {
   assert.equal(parsePortfolio(row + '<a class="button" href="https://github.com/n/x">GitHub</a></li>'), "- X: Does x. https://x.jaybulb.com. not on the App Store, code on GitHub https://github.com/n/x");
   assert.equal(parsePortfolio(row + "</li>"), "- X: Does x. https://x.jaybulb.com. web only, not on the App Store");
 });
+
+test("a slow model gets a second one racing it, and a failed one is replaced at once", async () => {
+  const { firstAnswer } = await import("../src/ai.ts");
+  const after = (ms, v) => () => new Promise((ok, no) => setTimeout(() => (v instanceof Error ? no(v) : ok(v)), ms));
+  let second = 0;
+  const counted = (f) => () => (second++, f());
+  assert.equal(await firstAnswer([after(5, "a"), counted(after(5, "b"))], 40), "a");
+  assert.equal(second, 0); // quick answers never cost a second request
+  assert.equal(await firstAnswer([after(300, "a"), after(5, "b")], 20), "b");
+  assert.equal(await firstAnswer([after(40, "a"), after(300, "b")], 20), "a"); // the first can still win
+  const t = Date.now();
+  assert.equal(await firstAnswer([after(5, new Error("429")), after(5, "b")], 2000), "b");
+  assert.ok(Date.now() - t < 500);
+  assert.equal(await firstAnswer([after(30, new Error("x")), after(5, "")], 10), "");
+});
