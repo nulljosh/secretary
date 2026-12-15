@@ -206,3 +206,9 @@ test("the app's key can watch calls but not place them", async () => {
   assert.ok(!(await liveOk("Bearer imac", env)));
   assert.ok(!(await liveOk("", {})));
 });
+
+test("the project list still reads without prices", () => {
+  const row = '<div class="who"><a href="https://x.jaybulb.com">X</a><span>Does x</span></div>';
+  assert.equal(parsePortfolio(row + '<a class="button" href="https://github.com/n/x">GitHub</a></li>'), "- X: Does x. https://x.jaybulb.com. not on the App Store, code on GitHub https://github.com/n/x");
+  assert.equal(parsePortfolio(row + "</li>"), "- X: Does x. https://x.jaybulb.com. web only, not on the App Store");
+});

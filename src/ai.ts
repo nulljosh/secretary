@@ -7,14 +7,14 @@ import { SYSTEM_PROMPT, TEXT_RULES, CALL_RULES, KNOWN_CALLERS, ownerPrompt } fro
 // Joshua's public project list, read live from jaybulb.com and cached a day, so texters can ask what he makes.
 // One line per project from the #apps list on jaybulb.com: name, what it does, link, price, where to get it.
 export function parsePortfolio(html: string) {
-  const rows = [...html.matchAll(/<div class="who"><a href="([^"]+)">([^<]+)<\/a><span>([^<]+)<\/span><\/div><span class="price">([^<]+)<\/span>(?:<a class="button" href="([^"]+)">([^<]+)<\/a>)?/g)];
+  const rows = [...html.matchAll(/<div class="who"><a href="([^"]+)">([^<]+)<\/a><span>([^<]+)<\/span><\/div>(?:<span class="price">([^<]+)<\/span>)?(?:<a class="button" href="([^"]+)">([^<]+)<\/a>)?/g)];
   return rows
     .map(([, site, name, about, price, link, label]) => {
       const where =
-        label === "App Store" ? `, on the App Store ${link}` :
-        label === "GitHub" ? `, not on the App Store, code on GitHub ${link}` :
-        ", web only, not on the App Store";
-      return `- ${name}: ${about.replace(/&amp;/g, "&")}. ${site}. ${price}${where}`;
+        label === "App Store" ? `on the App Store ${link}` :
+        label === "GitHub" ? `not on the App Store, code on GitHub ${link}` :
+        "web only, not on the App Store";
+      return `- ${name}: ${about.replace(/&amp;/g, "&")}. ${site}. ${price ? `${price}, ` : ""}${where}`; // the site dropped prices in December
     })
     .join("\n");
 }
@@ -25,6 +25,7 @@ async function portfolio(env: Env) {
   try {
     const text = parsePortfolio(await (await fetch("https://jaybulb.com/")).text());
     if (text) await env.CONVOS.put("portfolio", text, { expirationTtl: 86400 });
+    else console.log("portfolio is empty: did the list on jaybulb.com change shape?");
     return text;
   } catch (e) {
     console.log("portfolio fetch failed:", String(e));
