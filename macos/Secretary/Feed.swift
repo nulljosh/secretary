@@ -65,6 +65,8 @@ private struct Message: Decodable {
     var call: Call?
     var sid: String?
     var text: String?
+    var id: String?
+    var action: String?
 }
 
 @MainActor
@@ -75,6 +77,11 @@ final class Feed: ObservableObject {
     @Published private(set) var partials: [String: String] = [:]
     @Published private(set) var link: Link = .connecting
     @Published var selection: String?
+    /// Whether Millie may use this Mac when Joshua asks on the phone. Off until it's switched on here.
+    @Published var lends = UserDefaults.standard.bool(forKey: "lends") {
+        didSet { UserDefaults.standard.set(lends, forKey: "lends"); tell(["type": "ready", "mac": lends ? Desk.name : ""]) }
+    }
+    private var socket: URLSessionWebSocketTask?
 
     private var loop: Task<Void, Never>?
     private var key = ""
@@ -144,6 +151,7 @@ final class Feed: ObservableObject {
         let task = URLSession.shared.webSocketTask(with: req)
         task.maximumMessageSize = 16 << 20
         task.resume()
+        socket = task
         // A dead connection can look open for minutes, so ask every 20 seconds and hang up if nothing comes back.
         let heard = Heard()
         let pulse = Task {
@@ -167,11 +175,17 @@ final class Feed: ObservableObject {
         return false
     }
 
+    private func tell(_ message: [String: String]) {
+        guard let socket, let data = try? JSONEncoder().encode(message), let text = String(data: data, encoding: .utf8) else { return }
+        Task { try? await socket.send(.string(text)) }
+    }
+
     func take(_ text: String) {
         guard let m = try? JSONDecoder().decode(Message.self, from: Data(text.utf8)) else { return }
         switch m.type {
         case "calls":
             link = .connected
+            if lends { tell(["type": "ready", "mac": Desk.name]) }
             calls = (m.calls ?? []).sorted { $0.at > $1.at }
             if selected == nil { selection = live.first?.sid ?? calls.first?.sid }
         case "call":
@@ -183,6 +197,9 @@ final class Feed: ObservableObject {
                 calls.insert(call, at: 0)
                 if selected?.isLive != true { selection = call.sid }  // jump to a new call, unless he's watching one
             }
+        case "do":
+            guard lends, let id = m.id, let action = m.action else { return }
+            Task { tell(["type": "did", "id": id, "text": await Desk.run(action, m.text ?? "")]) }
         case "partial":
             if let sid = m.sid { partials[sid] = m.text }
         default: break

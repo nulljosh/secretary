@@ -1,5 +1,6 @@
 import type { Env } from "./index.ts";
 import { matchItem, takeDone } from "./cases.ts";
+import { DESK_RULES, wantsMac } from "./desk.ts";
 import { remembered, runTags } from "./extras.ts";
 import { transcriptSig } from "./transcript.ts";
 
@@ -40,17 +41,18 @@ export function ownerCallPrompt(open: boolean, week: Week[] = [], list: string[]
     ASK_RULES +
     (open
       ? LIST_RULES +
+        DESK_RULES +
         " Answer about his calls, texts and list only from what is below, and never invent one. To place a call for him, tell him to text: call, the number, and the goal." +
         listText(list) +
         "\n\nCalls and texts in the last week:\n" +
         ([...week].sort((a, b) => b.at - a.at).slice(0, 10).map((i) => `- ${when(i.at)}, ${i.kind} ${i.who}: ${i.line}`).join("\n") || "None.")
-      : " You don't have his list, his messages or anything private yet. If he asks for any of it, or to add, change or do something, reply only [UNLOCK].")
+      : " You don't have his list, his messages or anything private yet. If he asks for any of it, or to add, change or do something, like opening an app on his computer, reply only [UNLOCK].")
   );
 }
 
 // Anything private while the call is still locked asks for the code instead of running.
 export const savesSomething = (reply: string) => /\[\s*(?:REMEMBER|DONE)\b/i.test(reply) || /\b(?:REMEMBER|DONE):/.test(reply); // models drop the brackets now and then
-export const wantsUnlock = (reply: string) => savesSomething(reply) || /\[\s*UNLOCK\b/i.test(reply) || /\bUNLOCK\b/.test(reply);
+export const wantsUnlock = (reply: string) => savesSomething(reply) || wantsMac(reply) || /\[\s*UNLOCK\b/i.test(reply) || /\bUNLOCK\b/.test(reply);
 
 type KV = { get(k: string): Promise<string | null>; put(k: string, v: string): Promise<void> };
 export async function runOwnerTags(reply: string, kv: KV, fallback: (q: string) => Promise<string>): Promise<string> {

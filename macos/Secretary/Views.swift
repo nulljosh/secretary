@@ -63,13 +63,17 @@ struct Sidebar: View {
         .scrollContentBackground(.hidden)
         .background(Color.side.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(spacing: 6) {
-                Circle().fill(feed.link == .connected ? Color.green : Color.orange).frame(width: 7, height: 7)
-                Text(status).font(.callout).foregroundStyle(.secondary)
-                Spacer()
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle(isOn: $feed.lends) { Text("Millie can use this Mac").font(.callout).frame(maxWidth: .infinity, alignment: .leading) }
+                    .toggleStyle(.switch).controlSize(.mini)
+                    .help("When you ask on the phone and read back a code, she can open and close apps, open a site, change the volume, play music or turn the screen off. Nothing else.")
+                HStack(spacing: 6) {
+                    Circle().fill(feed.link == .connected ? Color.green : Color.orange).frame(width: 7, height: 7)
+                    Text(status).font(.callout).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
             }
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .accessibilityElement(children: .combine)
+            .padding(.horizontal, 16).padding(.vertical, 12)
         }
     }
 

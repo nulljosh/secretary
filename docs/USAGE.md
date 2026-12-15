@@ -44,11 +44,21 @@ Or just ask Claude Code: "have Secretary call Telus and get my bill down".
 
 ## Which AI answers
 
-It tries three in order and uses the first that works:
+**On calls** it's Samantha's model, Llama 3.3 70B on Cloudflare. If that takes longer than 0.8 seconds, Mistral races it. Gemini and a small Llama are behind them.
+
+**On texts** it tries three in order and uses the first that works:
 
 1. **Claude** (Sonnet 5.5), when the Anthropic key has credit. The monthly API credit refills Nov 2.
 2. **Gemini 3.1 Flash Lite**, free tier, key named `secretary` in Google AI Studio. Under a second per reply.
 3. **Workers AI** (Llama 3.1 8B), free daily quota shared with the other Workers, resets at 5pm Vancouver.
+
+## Use your Mac by phone
+
+1. Open the Secretary app on the Mac and switch on "Millie can use this Mac" at the bottom left.
+2. Call 604 262 1424 from your phone and ask: "open my email", "close Safari", "look up sushi near me", "go to jaybulb dot com", "volume to 30", "pause the music", "turn the screen off", "what's open?".
+3. She texts you a code. Read it back once and the rest of that call is open.
+
+That's the whole list. She can't type, click, read the screen or run commands, the app has to be open, and everything she does shows up in the call's transcript.
 
 ## What it costs
 

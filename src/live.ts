@@ -88,6 +88,7 @@ export function partialFor(call: LiveCall | undefined, text: string): string | n
 
 export class LiveFeed {
   state: DurableObjectState;
+  asked = new Map<string, (text: string) => void>(); // things a Mac is doing right now, by id
   constructor(state: DurableObjectState) {
     this.state = state;
     state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -105,6 +106,7 @@ export class LiveFeed {
       return new Response(null, { status: 101, webSocket: client });
     }
     if (req.method === "GET") return Response.json((await this.state.storage.get<LiveCall>(`call:${new URL(req.url).pathname.slice(1)}`)) ?? null);
+    if (new URL(req.url).pathname === "/do") return Response.json({ text: await this.onMac(await req.json()) });
     const ev = await req.json<LiveEvent>();
     const key = `call:${ev.sid}`;
     const old = await this.state.storage.get<LiveCall>(key);
@@ -119,6 +121,34 @@ export class LiveFeed {
     if (!old && (await this.state.storage.getAlarm()) === null) await this.state.storage.setAlarm(call.at + WEEK);
     this.send({ type: "call", call });
     return new Response("ok");
+  }
+
+  // Hands one action to the Mac whose owner switched that on, and waits for its word back (src/desk.ts has the rules).
+  async onMac(ask: { action: string; what: string }): Promise<string> {
+    const mac = this.state.getWebSockets().filter((ws) => (ws.deserializeAttachment() as { mac?: string } | null)?.mac).at(-1);
+    if (!mac) return "Your Mac isn't listening. The Secretary app has to be open on it, with Millie allowed to use it.";
+    const id = crypto.randomUUID();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = new Promise<string>((r) => {
+      this.asked.set(id, r);
+      timer = setTimeout(() => r("Your Mac didn't answer, so I'm not sure that worked."), 7000);
+    });
+    mac.send(JSON.stringify({ type: "do", id, action: ask.action, text: ask.what }));
+    const text = await done;
+    clearTimeout(timer);
+    this.asked.delete(id);
+    return text;
+  }
+
+  // What an app sends: that its Mac may be used (or no longer), or how something went.
+  webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    try {
+      const m = JSON.parse(String(raw)) as { type?: string; mac?: string; id?: string; text?: string };
+      if (m.type === "ready") ws.serializeAttachment({ mac: String(m.mac ?? "").slice(0, 60) });
+      if (m.type === "did" && m.id) this.asked.get(m.id)?.(tidy(String(m.text ?? "")).slice(0, 240) || "Done.");
+    } catch {
+      // not one of ours
+    }
   }
 
   // Calls leave after 7 days, the same as transcripts everywhere else.
@@ -146,7 +176,7 @@ export class LiveFeed {
   }
 }
 
-const feedStub = (ns: DurableObjectNamespace) => ns.get(ns.idFromName("main"));
+export const feedStub = (ns: DurableObjectNamespace) => ns.get(ns.idFromName("main"));
 
 // Never throws: a call must go on even if nobody can watch it.
 export async function feed(env: Env, ev: LiveEvent): Promise<void> {

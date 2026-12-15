@@ -26,6 +26,7 @@ import { runTags, remembered } from "./extras.ts";
 import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief, openItems, matchItem, takeDone, tickItem, noteSettles } from "./cases.ts";
 import { askClaude, inboundPrompt, quickAnswer, timed } from "./ai.ts";
 import { attested, codeFor, passFor, runOwnerTags, savesSomething, spokenDigits, TRIES } from "./owner.ts";
+import { deskPass, macAsk, useMac, wantsMac } from "./desk.ts";
 import { nameFor, ownerPlanCommand, recordAnswer } from "./plan.ts";
 import { dial, startOutboundCall, transcriptUrl, sendSms, sendOutboundSms, notify, setQuiet, loadHistory, saveHistory } from "./outbound.ts";
 import { feed, liveCall, openFeed, sayNow, type LiveEvent } from "./live.ts";
@@ -207,7 +208,7 @@ export default {
       const said = [params.StableSpeechResult, params.UnstableSpeechResult].filter(Boolean).join(" ");
       show({ partial: said });
       const goal = url.searchParams.get("goal"), boss = !goal && params.From === env.OWNER_PHONE;
-      const open = boss && url.searchParams.get("ok") === (await passFor(env, params.CallSid));
+      const open = boss && [await passFor(env, params.CallSid), await deskPass(env, params.CallSid)].includes(url.searchParams.get("ok") ?? "");
       // Not while he's reading out a code: digits never go near the AI.
       if (open || !boss || !url.searchParams.get("code"))
         ctx.waitUntil(headStart(env, { origin: url.origin, sid: params.CallSid, from: params.From, to: params.To, goal, boss, open, again: goal && url.searchParams.get("again"), said }));
@@ -345,16 +346,18 @@ export default {
       let action = goal ? `/voice/gather?goal=${encodeURIComponent(goal)}` : "/voice/gather";
       // Joshua on his own line. ok: this call is proven to be him. code: how many codes he has tried, plus one.
       const boss = !goal && params.From === env.OWNER_PHONE;
-      let open = boss && url.searchParams.get("ok") === (await passFor(env, callSid));
+      // desk: he read back a code on this call, which is what using his Mac takes. A vouched for number alone only opens the rest.
+      let desk = boss && url.searchParams.get("ok") === (await deskPass(env, callSid));
+      let open = desk || (boss && url.searchParams.get("ok") === (await passFor(env, callSid)));
       let tries = boss ? Number(url.searchParams.get("code") ?? 0) : 0;
-      if (open) action += `?ok=${await passFor(env, callSid)}`;
+      if (open) action += `?ok=${url.searchParams.get("ok")}`;
       else if (tries && more) action += `?code=${tries}`;
       else if (tries) {
         const digits = tries > TRIES ? "" : params.Digits || spokenDigits(said); // out of tries: a number is just a number again
         if (digits && digits === (await codeFor(env, callSid))) {
-          open = true;
+          open = desk = true;
           said = "(He read back the right code. Now do what he asked before that.)";
-          action += `?ok=${await passFor(env, callSid)}`;
+          action += `?ok=${await deskPass(env, callSid)}`;
         } else {
           if (digits.length >= 4) tries++;
           action += `?code=${tries}`;
@@ -411,6 +414,15 @@ export default {
         return twiml((await speak(env, url.origin, wrap)) + "<Hangup/>");
       }
       if (!reply) return sorry();
+      if (boss && wantsMac(reply)) {
+        const ask = macAsk(reply, history.filter((m) => m.role === "user").map((m) => m.content));
+        if (!desk) reply = "[UNLOCK]";
+        else if (!ask) reply = "Sorry, what should I do on the Mac?";
+        else {
+          reply = await timed("mac", useMac(env, ask));
+          show({ note: `On the Mac: ${[ask.action, ask.what].filter(Boolean).join(" ")}` });
+        }
+      }
       if (boss && reply !== "[UNLOCK]" && savesSomething(reply)) reply = await runOwnerTags(reply, env.CONVOS, quick);
       // Joshua cut in from the app while this was being written: Twilio has moved on, so it was never said.
       if (((await timed("live check", liveCall(env, callSid)))?.took ?? 0) > began) return twiml("");

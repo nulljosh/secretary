@@ -12,12 +12,17 @@ Going the other way, you give Secretary a phone number and what you want out of 
 
 | File | What it owns |
 |---|---|
-| `src/ai.ts` | The reply chain (Claude, Gemini, Workers AI) and the inbound prompt with the live project list. |
+| `src/ai.ts` | Which AI answers, for calls and for texts, and the inbound prompt with the live project list. |
+| `src/turn.ts` | One Durable Object per call. Holds its history for an hour and works on the answer while Twilio is still waiting out the pause. |
+| `src/voice.ts`, `src/lines.ts` | Turning a line into speech, and the fixed lines and goodbyes. |
+| `src/live.ts` | The feed the Mac app listens to, lines typed in the app, and the way to the Mac. |
+| `src/owner.ts` | Joshua's own calls and texts, and the texted code that opens the private half. |
+| `src/desk.ts` | What Joshua may do on his Mac by phone, and the checks before it happens. The Mac's side is `macos/Secretary/Desk.swift`. |
 | `src/transcript.ts` | Signed transcript links and the transcript page. |
 | `src/memory.ts` | The 30-day note per caller: recall into the prompt, rewrite after each conversation, forget on request. |
 | `src/screen.ts` | Spoofed caller ID check and the block list. |
 | `src/prompts.ts` | Millie's instructions: inbound, text and call rules, the outbound goal prompt, and known callers like Joshua's dad. |
-| `src/index.ts` | Cloudflare Worker. Routes inbound `/sms`, `/voice`, `/voice/gather` (speech result handler), `/voice/status` (call ended, texts Joshua the summary), and outbound `/call/start`, `/sms/start`. Manages thread history in KV with 1-hour expiry per phone number or call SID. AI replies through a fallback chain: Claude, then Gemini, then Workers AI. Twilio signature verification, XML escaping, TwiML response generation. |
+| `src/index.ts` | Cloudflare Worker. Routes inbound `/sms`, `/voice`, `/voice/gather` (speech result handler), `/voice/status` (call ended, texts Joshua the summary), and outbound `/call/start`, `/sms/start`. Manages thread history in KV with 1-hour expiry per phone number or call SID. Twilio signature verification, XML escaping, TwiML response generation. |
 | `wrangler.toml` | Cloudflare Worker config. Binds KV namespace `CONVOS` for conversation history and `AI` for Workers AI. `OWNER_PHONE` is where forwards go. Secrets: Twilio account SID, auth token, phone number; Anthropic and Gemini keys (both optional); trigger secret for outbound access. |
 
 ## External services
@@ -25,8 +30,8 @@ Going the other way, you give Secretary a phone number and what you want out of 
 - **Twilio**: Sends and receives SMS, handles voice calls, validates webhook signatures via HMAC-SHA1
 - **Anthropic Claude API**: first choice for replies, when the key has credit (max 300 tokens per reply)
 - **ElevenLabs**: the call voice (Bella), cached by text in KV, with Polly as the fallback when credit runs out
-- **Gemini API**: free tier, `gemini-3.1-flash-lite`, 8 second timeout
-- **Workers AI**: last resort, `llama-3.1-8b-instruct-fast`, free daily quota
+- **Gemini API**: free tier, `gemini-3.1-flash-lite` and `gemini-2.5-flash-lite`, second for texts and a late backup on calls
+- **Workers AI**: calls run on `llama-3.3-70b-instruct-fp8-fast`, with `mistral-small-3.1-24b-instruct` racing in after 0.8 seconds. `llama-3.1-8b-instruct-fast` is the last resort for everything
 
 ## Brand
 
@@ -34,4 +39,4 @@ Going the other way, you give Secretary a phone number and what you want out of 
 
 ## Gotchas
 
-Twilio signature verification uses HMAC-SHA1 without timestamp/replay protection. Replay defense should be added if abuse shows up. Adding a custom domain turns the workers.dev address off unless `workers_dev = true` is set; Twilio webhooks point at secretary.jaybulb.com. Workers AI shares a daily free quota with every other Worker on the account, which is why Gemini answers first.
+Twilio signature verification uses HMAC-SHA1 without timestamp/replay protection. Replay defense should be added if abuse shows up. Adding a custom domain turns the workers.dev address off unless `workers_dev = true` is set; Twilio webhooks point at secretary.jaybulb.com. Workers AI shares its daily quota with every other Worker on the account.

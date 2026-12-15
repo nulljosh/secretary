@@ -6,13 +6,13 @@ Secretary is a phone number answered by an AI. Its assistant, Millie, picks up c
 
 ## The core loop
 
-A phone call is a prompt and response loop once you take away the ears. Twilio does the hard parts that already exist: the number, turning speech into text, and playing audio back. For every turn it posts a webhook to the Worker. The Worker checks Twilio's signature, adds the turn to an hour of history in KV, asks an AI for a reply, and answers with TwiML that speaks the reply and listens again.
+A phone call is a prompt and response loop once you take away the ears. Twilio does the hard parts that already exist: the number, turning speech into text, and playing audio back. For every turn it posts a webhook to the Worker. The Worker checks Twilio's signature, adds the turn to an hour of history, asks an AI for a reply, and answers with TwiML that speaks the reply and listens again.
 
 Texts are the same loop with no audio.
 
 ## What makes it hold up
 
-**It never goes silent.** Replies come from the first AI that answers: Claude when its key has credit, then two Gemini models on the free tier (each has its own rate limit, so a burst that trips one falls to the next), then Workers AI. If all of them fail, a text still gets an honest "I passed your message to Joshua", because the message was forwarded before the AI ran.
+**It never goes silent.** On a call the answer comes from Llama 3.3 on Cloudflare, with Mistral racing in if it is slow. A text tries Claude when its key has credit, then two Gemini models on the free tier. A small Llama model sits behind all of them. If all of them fail, a text still gets an honest "I passed your message to Joshua", because the message was forwarded before the AI ran.
 
 **Joshua never misses a message.** Every inbound text goes to his phone first. When a call ends, Twilio's status callback fires, and the Worker texts him what the caller said, summarized to one line when it runs long. A hang-up with nothing said becomes a missed call note.
 
@@ -20,7 +20,7 @@ Texts are the same loop with no audio.
 
 **Joshua can go quiet.** Texting `quiet on` holds every forward in KV and turns urgent transfers into taken messages. `quiet off` sends everything held as one digest. No timers, no schedule: it is a switch he flips.
 
-**Calls feel like calls.** The voice is ElevenLabs, generated per reply and cached by its text, so the greeting is paid for once. Barge-in is off so a cough can't cut an answer short. A pause gets "Are you still there?" before anything hangs up.
+**Calls feel like calls.** The voice is ElevenLabs, generated per reply and cached by its text, so the greeting is paid for once. Twilio waits about two seconds to be sure someone has finished, so she writes and voices her answer during that wait. Talk over her and she stops, and her history keeps only the part you heard. After a goodbye she stays a few seconds in case there is one more thing. A pause gets "Are you still there?" before anything hangs up.
 
 **It speaks French.** The greeting ends with "pour le français, appuyez sur 9". Pressing 9, or saying "français", switches the call's speech recognition to Canadian French for the rest of the call, and the replies follow. Texts need no switch: Millie answers in the language they are written in.
 

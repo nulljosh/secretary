@@ -3,6 +3,7 @@ import { askClaude, inboundPrompt, ownerCall, quickAnswer, timed } from "./ai.ts
 import type { LiveBrief } from "./cases.ts";
 import { remembered } from "./extras.ts";
 import { isBye, isGoodbye, onlyPolite, orderLines, STILL_THERE } from "./lines.ts";
+import { wantsMac } from "./desk.ts";
 import { runOwnerTags, savesSomething, wantsUnlock } from "./owner.ts";
 import { isApprovedOrder, outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
 import { takeCallback } from "./screen.ts";
@@ -52,7 +53,7 @@ export async function think(env: Env, t: Turn, before: Msg[], stillWanted = () =
   const history: Msg[] = [...before, ...(asked ? [{ role: "assistant" as const, content: asked }] : []), { role: "user", content: t.said }];
   const base = { history, asked, brief, toOwner };
   const mine = history.at(-2)?.content ?? "";
-  if (isGoodbye(mine) && (isBye(t.said) || onlyPolite(t.said))) {
+  if ((t.boss && isBye(t.said)) || (isGoodbye(mine) && (isBye(t.said) || onlyPolite(t.said)))) {
     const text = lang === "fr" ? "Au revoir!" : "Goodbye!";
     return { ...base, reply: text, voiced: { text, xml: await speak(env, t.origin, text) } };
   }
@@ -63,7 +64,7 @@ export async function think(env: Env, t: Turn, before: Msg[], stillWanted = () =
       : (await inboundPrompt(env, true, t.from)) + (lang === "fr" ? " The caller chose French: reply only in French." : "");
     let reply = bracket(await askClaude(env, system + (mine.endsWith("…") ? CUT_OFF : ""), history, true));
     if (t.boss && !t.open && wantsUnlock(reply)) reply = "[UNLOCK]";
-    else if (t.boss && !savesSomething(reply)) reply = await runOwnerTags(reply, env.CONVOS, quickAnswer(env)); // weather and Samantha only look things up
+    else if (t.boss && !savesSomething(reply) && !wantsMac(reply)) reply = await runOwnerTags(reply, env.CONVOS, quickAnswer(env)); // weather and Samantha only look things up
     const text = goal ? spokenCap(reply) : takeCallback(reply).reply;
     if (brief || !text || text.includes("[") || (t.boss && savesSomething(reply)) || !stillWanted()) return { ...base, reply };
     return { ...base, reply, voiced: { text, xml: await speak(env, t.origin, text, true) } };

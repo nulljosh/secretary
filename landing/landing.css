@@ -108,7 +108,12 @@ code { font-family: var(--mono); font-size: .9em; padding: 1px 6px; border-radiu
 .term pre { margin: 0; font: 13px/20px var(--mono); overflow-x: auto; }
 .term .dim { color: var(--sub); }
 .term figcaption { margin-top: 12px; font-size: var(--t13); line-height: var(--lh13); color: var(--sub); }
-.film-video { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--border); background: #0b1636; }
+/* edge to edge, never taller than the window */
+.film { max-width: none; padding-left: 0; padding-right: 0; }
+.film > h2, .film > .sub { padding: 0 20px; }
+.film-video { display: block; width: min(100%, calc((100svh - 72px) * 16 / 9)); height: auto; aspect-ratio: 16 / 9; margin: 0 auto; background: #0847c4; }
+.film-credit { margin: 12px 20px 0; text-align: center; color: var(--sub); font-size: var(--t13); line-height: var(--lh13); }
+.film-credit a { color: inherit; text-decoration: underline; }
 
 /* tech specs: a ruled list of rows that open */
 .specs { padding: 48px 20px 72px; max-width: 720px; margin: 0 auto; }

@@ -4,3 +4,8 @@ node_modules/
 .brief_trigger.local
 .dev.vars
 macos/build/
+
+# museum art, fetched by tools/film/art.py
+tools/film/art/
+tools/film/piano/
+__pycache__/
