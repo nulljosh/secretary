@@ -31,9 +31,10 @@ export function cutShort(line: string, ms: number): string {
   if (line.includes("[") || heard > line.length - 12) return line;
   return `${line.slice(0, Math.max(line.lastIndexOf(" ", heard), line.indexOf(" "), 1)).replace(/[\s,.!?;:]+$/, "")}…`;
 }
-const CUT_OFF =
-  " They just talked over you: your last line stopped at the … and they never heard the rest. Answer what they said first, in a few words. " +
-  "If it was only an mhm or an okay, carry on from where you stopped. Never start the old line over.";
+// Goes after their words and not in the history. A line ending in "…" reads to a model as one to finish, so it needs telling.
+export const cutOff = (heard: string) =>
+  `\n\n(They talked over you, so all they heard of your last line was "${heard.replace(/…$/, "")}". Answer what they just said, in a new whole sentence. ` +
+  "If their words are only a scrap of a question, reply only: Sorry, go ahead. If it was only an mhm or an okay, go straight on with what came next, without saying they missed it. Never mention this note.)";
 
 const PAUSE = 500; // ms without a new word before she starts on an answer
 // Models drop the brackets now and then, and a bare WAIT would be read out loud.
@@ -62,7 +63,7 @@ export async function think(env: Env, t: Turn, before: Msg[], stillWanted = () =
       ? toOwner ? ownerBriefPrompt(goal, brief!.text, await remembered(env.CONVOS)) : outboundSystemPrompt(goal, brief?.text)
       : t.boss ? await ownerCall(env, t.open)
       : (await inboundPrompt(env, true, t.from)) + (lang === "fr" ? " The caller chose French: reply only in French." : "");
-    let reply = bracket(await askClaude(env, system + (mine.endsWith("…") ? CUT_OFF : ""), history, true));
+    let reply = bracket(await askClaude(env, system, mine.endsWith("…") ? [...history.slice(0, -1), { role: "user", content: t.said + cutOff(mine) }] : history, true));
     if (t.boss && !t.open && wantsUnlock(reply)) reply = "[UNLOCK]";
     else if (t.boss && !savesSomething(reply) && !wantsMac(reply)) reply = await runOwnerTags(reply, env.CONVOS, quickAnswer(env)); // weather and Samantha only look things up
     const text = goal ? spokenCap(reply) : takeCallback(reply).reply;

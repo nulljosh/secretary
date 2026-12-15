@@ -74,7 +74,8 @@ export async function applyStatus(
 
 // Millie tags a booked callback as [CALLBACK: when | why]. Strip it from what the caller sees and hand it to Joshua.
 export function takeCallback(reply: string): { reply: string; callback: { when: string; why: string } | null } {
-  const m = reply.match(/\[CALLBACK:\s*([^|\]]+)\|\s*([^\]]+)\]/i) ?? reply.match(/\bCALLBACK:\s*([^|\]\n]+)\|\s*([^\]\n]+)\]?/) // models drop the brackets now and then;
+  const m = reply.match(/\[CALLBACK:\s*([^|\]]+)\|\s*([^\]]+)\]/i) ?? reply.match(/\bCALLBACK:\s*([^|\]\n]+)\|\s*([^\]\n.?!]+)\]?[.?!]?/); // models drop the brackets now and then
   if (!m) return { reply, callback: null };
-  return { reply: reply.replace(m[0], "").trim(), callback: { when: m[1].trim(), why: m[2].trim() } };
+  const at = reply.indexOf(m[0]), before = reply.slice(0, at).trim().replace(/,$/, "."), after = reply.slice(at + m[0].length).trim();
+  return { reply: `${before} ${after}`.trim(), callback: { when: m[1].trim(), why: m[2].trim() } };
 }

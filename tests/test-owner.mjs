@@ -9,11 +9,11 @@ const OWNER = "+16045550100";
 // A whole fake Worker: KV in a Map, the AI answers from a script, texts are collected, the live feed is one real LiveFeed.
 async function rig(replies) {
   const { applyEvent } = await import("../src/live.ts");
-  const kv = new Map(), texts = [], systems = [], calls = new Map(), redirects = [];
+  const kv = new Map(), texts = [], systems = [], asked = [], calls = new Map(), redirects = [];
   const env = {
     TWILIO_AUTH_TOKEN: "t", TWILIO_ACCOUNT_SID: "AC1", TRIGGER_SECRET: "main", OWNER_PHONE: OWNER, TWILIO_PHONE_NUMBER: "+16045550111", ELEVENLABS_VOICE: "v",
     CONVOS: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => void kv.set(k, v), delete: async (k) => void kv.delete(k), list: async () => ({ keys: [{ name: "t:1", metadata: { kind: "Text from", who: "+16045550122", at: 1, line: "private thing" } }] }) },
-    AI: { run: async (_, { messages }) => { systems.push(messages[0].content); const r = replies.shift(); return { response: typeof r === "function" ? await r() : r }; } },
+    AI: { run: async (_, { messages }) => { systems.push(messages[0].content); asked.push(messages.at(-1).content); const r = replies.shift(); return { response: typeof r === "function" ? await r() : r }; } },
     LIVE: { idFromName: () => 1, get: () => ({ fetch: async (u, init) => {
       if (!init) return Response.json(calls.get(new URL(u).pathname.slice(1)) ?? null);
       const ev = JSON.parse(init.body), c = applyEvent(calls.get(ev.sid), ev, Date.now());
@@ -45,7 +45,7 @@ async function rig(replies) {
     return r.text();
   };
   const next = (xml) => xml.match(/action="([^"]+)"/)[1];
-  return { env, kv, texts, systems, calls, redirects, hook, next, done: () => void (globalThis.fetch = real) };
+  return { env, kv, texts, systems, asked, calls, redirects, hook, next, done: () => void (globalThis.fetch = real) };
 }
 
 test("digits are read however they're said", () => {
@@ -224,9 +224,11 @@ test("what they talked over is cut from what she thinks she said", async (t) => 
   x = await r.hook(r.next(x), { ...them, SpeechResult: "when can you come" });
   x = await r.hook(r.next(x), { ...them, SpeechResult: "No not Friday" }); // at once, so she was barely heard
   assert.match(x, /Monday/);
-  assert.match(r.systems[1], /talked over you/);
-  assert.doesNotMatch(r.systems[0], /talked over you/);
-  assert.equal((await historyOf(r))[1].content, "I…");
+  assert.match(r.asked[1], /^No not Friday\n\n\(They talked over you, so all they heard of your last line was "I"/);
+  assert.doesNotMatch(r.asked[0], /talked over you/);
+  const kept = await historyOf(r);
+  assert.equal(kept[1].content, "I…");
+  assert.equal(kept[2].content, "No not Friday"); // the note to her is never kept
 });
 
 test("she stays after her goodbye until they say theirs, or a few seconds pass", async (t) => {

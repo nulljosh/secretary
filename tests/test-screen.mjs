@@ -54,6 +54,7 @@ test("takeCallback strips the tag and returns when and why", async () => {
     callback: { when: "tomorrow after 3pm", why: "quote for a new garage door" },
   });
   assert.deepEqual(takeCallback("Anything else?"), { reply: "Anything else?", callback: null });
+  assert.deepEqual(takeCallback("I'll let him know, CALLBACK: 10 tomorrow | garage door. Anything else?"), { reply: "I'll let him know. Anything else?", callback: { when: "10 tomorrow", why: "garage door" } });
 });
 
 test("status sets, expires and clears", async () => {
