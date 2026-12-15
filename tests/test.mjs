@@ -107,10 +107,30 @@ test("order calls give one piece at a time", async () => {
   assert.match(outboundSystemPrompt("APPROVED ORDER: x"), /three short turns/);
 });
 
-test("order calls read back once and never loop on confirmation", async () => {
+test("order calls finish as soon as the order is accepted", async () => {
   const { outboundSystemPrompt } = await import("../src/prompts.ts");
   const p = outboundSystemPrompt("APPROVED ORDER: x");
-  assert.match(p, /read the order back yourself/);
+  assert.match(p, /very next reply is only a short thanks ending in the word goodbye/);
+  assert.match(p, /no read back, no new questions/);
   assert.match(p, /Never ask them to read anything back/);
-  assert.doesNotMatch(p, /have them read back/);
+});
+
+test("order calls open with the order and repeat it instead of going silent", async () => {
+  const { orderLines } = await import("../src/index.ts");
+  const [first, retry] = orderLines('APPROVED ORDER: pickup. OPENING: "Hi, one roll for pickup, please." Cap $20');
+  assert.equal(first, "Hi, one roll for pickup, please.");
+  assert.equal(retry, "Hi, can you hear me? One roll for pickup, please.");
+  assert.match(orderLines("APPROVED ORDER: x")[0], /AI assistant/);
+  assert.deepEqual(orderLines('cancel the gym. OPENING: "Hi"'), []);
+  const twiml = await listen({}, "https://x", "/voice/gather?goal=x", "<Say>A</Say>", false, false, false, ["<Say>B</Say>", "<Say>B</Say>"]);
+  assert.equal((twiml.match(/<Gather /g) || []).length, 3);
+  assert.match(twiml, /speechTimeout="1".*timeout="5"/);
+  assert.match(twiml, /<Redirect>/);
+});
+
+test("the pick up marker never shows as something they said", async () => {
+  const { cleanTranscript, noReplySummary, PICKED_UP } = await import("../src/transcript.ts");
+  const h = [{ role: "user", content: PICKED_UP }, { role: "assistant", content: "One roll, please." }];
+  assert.deepEqual(cleanTranscript(h), [{ who: "millie", text: "One roll, please." }]);
+  assert.match(noReplySummary(h), /before they answered/);
 });

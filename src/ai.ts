@@ -54,13 +54,16 @@ export async function inboundPrompt(env: Env, spoken: boolean, from = "") {
   );
 }
 
+let claudeKeyDead = false; // set on a 401, so a bad key costs one slow reply, not every reply
+
 // Claude when a key is set and has credit, then Gemini (free tier), then Workers AI (free daily quota, resets 00:00 UTC).
 export async function askClaude(env: Env, system: string, history: { role: "user" | "assistant"; content: string }[]) {
   const messages = [{ role: "system", content: system }, ...history];
-  if (env.ANTHROPIC_API_KEY) {
+  if (env.ANTHROPIC_API_KEY && !claudeKeyDead) {
     try {
       return await askAnthropic(env, system, history);
     } catch (e) {
+      if (String(e).includes("anthropic 401")) claudeKeyDead = true;
       console.log("claude failed:", String(e));
     }
   }

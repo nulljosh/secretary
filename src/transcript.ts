@@ -7,6 +7,9 @@ export async function transcriptSig(secret: string, callSid: string): Promise<st
   return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
 }
 
+// Stands in for the other side picking up, since Millie speaks first on order calls. Never shown.
+export const PICKED_UP = "(picked up)";
+
 // Control tokens the model emits for the phone bridge. Callers must never see them.
 const CONTROL = /\[(?:WAIT|TRANSFER|PRESS [\d*#]+|CALLBACK:[^\]]*)\]/g;
 // A leading note such as "(Joshua joined, verified, and left.) Thanks, I'm back."
@@ -17,7 +20,7 @@ export function cleanTranscript(history: { role: string; content: string }[]): {
   for (const { role, content } of history) {
     if (role === "user") {
       const text = content.trim();
-      if (text) out.push({ who: "them", text });
+      if (text && text !== PICKED_UP) out.push({ who: "them", text });
     } else if (role === "assistant") {
       const text = content.replace(CONTROL, "").replace(NOTE, "").replace(/[ \t]{2,}/g, " ").trim();
       if (text) out.push({ who: "millie", text });

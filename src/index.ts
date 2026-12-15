@@ -16,10 +16,10 @@ export interface Env {
   BRIEF_TRIGGER?: string; // bearer for POST /brief/me, which only calls OWNER_PHONE
 }
 
-import { transcriptSig, renderTranscript, cleanTranscript, renderInbox, noReplySummary } from "./transcript.ts";
+import { PICKED_UP, transcriptSig, renderTranscript, cleanTranscript, renderInbox, noReplySummary } from "./transcript.ts";
 import { isForget, forget, note } from "./memory.ts";
 import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
-import { isApprovedOrder, outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
+import { isApprovedOrder, openingLine, outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
 import { runTags, remembered } from "./extras.ts";
 import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief, openItems, matchItem, takeDone, tickItem, noteSettles } from "./cases.ts";
 import { askClaude, inboundPrompt } from "./ai.ts";
@@ -139,16 +139,24 @@ async function speak(env: Env, origin: string, text: string) {
 // talking, and one "are you still there" before hanging up, so a pause never ends the call.
 // fr switches recognition to Canadian French (Twilio's phone_call model is English only, so French uses the default model).
 // barge lets Joshua cut in on his own brief calls.
-export async function listen(env: Env, origin: string, action: string, prompt: string, inbound: boolean, fr = false, barge = false) {
+// again: lines to say if an order call goes quiet, so a person never sits in dead air. Order calls also answer a second sooner.
+export async function listen(env: Env, origin: string, action: string, prompt: string, inbound: boolean, fr = false, barge = false, again: string[] = []) {
   const gather = (inner: string) =>
-    `<Gather input="speech dtmf" numDigits="1" hints="${fr ? "" : "français, francais, French"}" action="${action}" language="${fr ? "fr-CA" : "en-US"}" speechTimeout="2" speechModel="${fr ? "default" : "phone_call"}" timeout="8" bargeIn="${barge}">${inner}</Gather>`;
+    `<Gather input="speech dtmf" numDigits="1" hints="${fr ? "" : "français, francais, French"}" action="${action}" language="${fr ? "fr-CA" : "en-US"}" speechTimeout="${again.length ? 1 : 2}" speechModel="${fr ? "default" : "phone_call"}" timeout="${again.length ? 5 : 8}" bargeIn="${barge}">${inner}</Gather>`;
   // Outbound calls sit on hold, so silence loops back to /voice/gather instead of hanging up.
-  if (!inbound) return gather(prompt) + `<Redirect>${action}</Redirect>`;
-  const [again, bye] = await Promise.all([
+  if (!inbound) return [prompt, ...again].map(gather).join("") + `<Redirect>${action}</Redirect>`;
+  const [still, bye] = await Promise.all([
     speak(env, origin, fr ? "Êtes-vous toujours là?" : "Are you still there?"),
     speak(env, origin, fr ? "D'accord, je vais dire à Joshua que vous avez appelé. Au revoir." : "Okay, I'll let Joshua know you called. Goodbye."),
   ]);
-  return gather(prompt) + gather(again) + bye;
+  return gather(prompt) + gather(still) + bye;
+}
+
+// What an order call says first, and what it repeats if nobody answers. Empty for any other call.
+export function orderLines(goal: string): string[] {
+  if (!isApprovedOrder(goal)) return [];
+  const first = openingLine(goal) ?? "Hi, this is Millie, Joshua's AI assistant. I'm calling to place an order for him.";
+  return [first, "Hi, can you hear me? " + first.replace(/^(hi|hello)[,.!]?\s+/i, "").replace(/^./, (c) => c.toUpperCase())];
 }
 
 function twiml(inner: string) {
@@ -162,7 +170,11 @@ export default {
     const url = new URL(req.url);
 
     if (req.method === "POST" && url.pathname === "/call/start") {
-      return startOutboundCall(req, env);
+      const copy = req.clone();
+      const res = await startOutboundCall(req, env);
+      // Voice an order's first line while the phone rings, so there is no gap when they pick up.
+      if (res.ok) ctx.waitUntil(copy.json<{ goal: string }>().then(({ goal }) => Promise.all(orderLines(goal).map((l) => speak(env, url.origin, l)))).catch((e) => console.log("warm failed:", String(e))));
+      return res;
     }
     // Claude or a script starts a brief call to Joshua's own phone. Only ever OWNER_PHONE, so a leaked secret can't send case data anywhere else.
     if (req.method === "POST" && url.pathname === "/brief/me") {
@@ -284,8 +296,9 @@ export default {
       const goal = url.searchParams.get("goal") ?? "";
       // Joshua's own brief call: Millie opens and leads, he can cut in any time.
       const own = params.To === env.OWNER_PHONE;
-      let hello = isApprovedOrder(goal)
-        ? "Hi, this is Millie, Joshua's AI assistant. I'm calling to place an order for him."
+      const order = orderLines(goal);
+      let hello = order.length
+        ? order[0]
         : "Hi, this is Millie, Joshua's assistant, calling.";
       const ownBrief = own && (await env.CONVOS.get(`brief:${params.CallSid}`));
       if (ownBrief) {
@@ -294,7 +307,11 @@ export default {
         hello = await askClaude(env, ownerBriefPrompt(goal, (JSON.parse(ownBrief) as LiveBrief).text, await remembered(env.CONVOS)), [{ role: "user", content: first }]).catch(() => "Hi Joshua, it's Millie with your case brief. Ask me anything about it.");
         await saveHistory(env, params.CallSid, [{ role: "user", content: first }, { role: "assistant", content: hello }]);
       }
-      return twiml(await listen(env, url.origin, `/voice/gather?goal=${encodeURIComponent(goal)}`, await speak(env, url.origin, hello), false, false, own));
+      // Her opening goes in the history, so she knows the order is already said. If nobody speaks, she says it twice more.
+      if (order.length && !ownBrief) await saveHistory(env, params.CallSid, [{ role: "user", content: PICKED_UP }, { role: "assistant", content: hello }]);
+      const retry = order.length && !ownBrief ? await speak(env, url.origin, order[1]) : "";
+      const again = retry ? [retry, retry] : [];
+      return twiml(await listen(env, url.origin, `/voice/gather?goal=${encodeURIComponent(goal)}`, await speak(env, url.origin, hello), false, false, !!ownBrief, again));
     }
 
     if (url.pathname === "/voice/gather") {
@@ -394,7 +411,7 @@ export default {
       const press = goal && reply.match(/\[PRESS ([0-9*#]+)\]/);
       if (press) return twiml(`<Play digits="${press[1]}"></Play>` + hold);
       if (isGoodbye(reply)) return twiml(await speak(env, url.origin, reply) + "<Hangup/>");
-      return twiml(await listen(env, url.origin, action, await speak(env, url.origin, reply), !goal, fr, toOwner));
+      return twiml(await listen(env, url.origin, action, await speak(env, url.origin, reply), !goal, fr, toOwner, goal && !brief && isApprovedOrder(goal) ? [await speak(env, url.origin, "Hello, are you still there?")] : []));
     }
 
     // After the transfer. Outbound: Joshua verified and hung up (or didn't answer), so Millie picks the call back up.

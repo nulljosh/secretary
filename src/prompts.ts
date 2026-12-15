@@ -80,15 +80,19 @@ export function outboundSystemPrompt(goal: string, brief?: string) {
 // A goal that starts "APPROVED ORDER:" is a purchase Joshua already said yes to (only he can start calls).
 // Millie may place exactly that order and nothing more.
 export const isApprovedOrder = (goal: string) => /^\s*approved order:/i.test(goal);
+// The goal can carry her exact first sentence as OPENING: "...", so the order is the first thing they hear.
+export const openingLine = (goal: string) => goal.match(/\bopening:\s*"([^"]{1,280})"/i)?.[1].trim() ?? null;
 const ORDER_RULES =
   "Joshua approved this exact order ahead of time, so you may place it, but only as written: no add-ons, upgrades or swaps the goal does not allow, and never go over its price cap. " +
-  "You already opened by saying you are Joshua's AI assistant calling to place an order, so go straight to the order when they answer. " +
-  "Place it in three short turns, each one or two sentences, waiting for them between turns. Turn one: every item and add-on with its coupon, all together. " +
+  "Your opening line has already been said, so never introduce yourself again. If it did not include the order, go straight to the order when they answer. " +
+  "If they only say hello or sound confused, they did not hear you: say the whole order again in one sentence and do not move on until they respond to it. " +
+  "For delivery, place it in three short turns, each one or two sentences, waiting for them between turns. Turn one: every item and add-on with its coupon, all together. " +
   "Turn two: the delivery address, the name, and the callback phone number, all together. Turn three: say he pays by card at the door and ask if they need anything else. " +
+  "For pickup there is no address and he pays when he picks it up: give the order and the name, and the phone number only if they ask. " +
   "If they ask for something early, answer it right away and skip it later. A real person talking is never a hold: only reply [WAIT] to hold music or a recording. " +
-  "Payment is at the door; never give or invent card numbers or other account details. " +
+  "Payment is in person; never give or invent card numbers or other account details. " +
   "Say the address and phone number slowly. " +
-  "To finish, read the order back yourself in one short sentence, ask for the total once only if they have not said it, then thank them and say goodbye. " +
+  "The order is done when they have accepted it and given a time or a total, and you have given everything they need. Then your very next reply is only a short thanks ending in the word goodbye, which hangs up: no read back, no new questions. If they accept but give no time, ask once when it will be ready, then finish. " +
   "Never ask them to read anything back, and never repeat a question they already answered. Once they give a time, say thanks, or say goodbye, you say goodbye too. " +
   "If they cannot do it as written or the total is over the cap, do not improvise: say Joshua will call back, and say goodbye. ";
 
