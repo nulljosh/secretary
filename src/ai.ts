@@ -19,6 +19,10 @@ export function parsePortfolio(html: string) {
     .join("\n");
 }
 
+// Half the length for calls: a shorter prompt answers sooner, and nobody can click a link on the phone.
+export const spokenList = (list: string) =>
+  list.replace(/https:\/\/([\w.-]+)\. /g, "$1. ").replace(/,? ?(not on the App Store, code on GitHub|on the App Store) \S+/g, (_, w) => (w[0] === "o" ? " App Store." : " GitHub.")).replace(/web only, not on the App Store/g, "Web.");
+
 async function portfolio(env: Env) {
   const cached = await env.CONVOS.get("portfolio");
   if (cached) return cached;
@@ -58,7 +62,7 @@ export async function inboundPrompt(env: Env, spoken: boolean, from = "") {
     "makes or about one of his apps, answer from this list only and point them to the link. Asked broadly, lead with his " +
     "two main projects, Joshua Tree and Turing, then name two or three apps. Asked for a filter (free, on the App Store, games), check every row and list all that match." +
     (spoken ? " On a call, say links as words, like epiphany dot jaybulb dot com, and never read out long URLs." : "") +
-    "\n\nJoshua's projects:\n" + list
+    "\n\nJoshua's projects:\n" + (spoken ? spokenList(list) : list)
   );
 }
 
@@ -75,9 +79,10 @@ export async function timed<T>(what: string, job: Promise<T>): Promise<T> {
 let claudeKeyDead = false; // set on a 401, so a bad key costs one slow reply, not every reply
 
 // Claude when a key is set and has credit, then Gemini (free tier), then Workers AI (free daily quota, resets 00:00 UTC).
-export async function askClaude(env: Env, system: string, history: { role: "user" | "assistant"; content: string }[]) {
+// On a call Samantha's model goes first and a smaller one races it when it's slow, both on our own Cloudflare account.
+export async function askClaude(env: Env, system: string, history: { role: "user" | "assistant"; content: string }[], call = false) {
   const messages = [{ role: "system", content: system }, ...history];
-  if (env.ANTHROPIC_API_KEY && !claudeKeyDead) {
+  if (!call && env.ANTHROPIC_API_KEY && !claudeKeyDead) {
     try {
       return await timed("claude", askAnthropic(env, system, history));
     } catch (e) {
@@ -85,12 +90,12 @@ export async function askClaude(env: Env, system: string, history: { role: "user
       console.log("claude failed:", String(e));
     }
   }
-  // Gemini usually answers in under a second but now and then takes several, so after 1.2 s the second model is asked too
-  // and the first answer wins. Each model has its own free rate limit, so a burst that trips one also falls to the other.
-  if (env.GEMINI_API_KEY) {
-    const text = await firstAnswer(["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"].map((model) => () => askGemini(env, model, messages)), 1200);
-    if (text) return text;
-  }
+  // Any model can stall for seconds now and then, so if one keeps us waiting the next is asked too and the first answer wins.
+  // Each Gemini model has its own free rate limit, so a burst that trips one also falls to the other.
+  const tries = (env.GEMINI_API_KEY ? ["gemini-2.5-flash-lite", "gemini-3.1-flash-lite"] : []).map((model) => () => askGemini(env, model, messages));
+  if (call) tries.unshift(() => askCloudflare(env, SAMANTHA, messages), () => askCloudflare(env, BACKUP, messages));
+  const text = await firstAnswer(tries, call ? 800 : 1200);
+  if (text) return text;
   const out: any = await timed("workers-ai", env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast", { messages, max_tokens: 300 }));
   return out.response?.trim() || "Sorry, I'm having trouble right now.";
 }
@@ -111,7 +116,7 @@ export function firstAnswer(tries: (() => Promise<string>)[], wait: number): Pro
       running++;
       const job = tries[next++]();
       if (next < tries.length) timer = setTimeout(start, wait);
-      job.catch((e) => (console.log("gemini failed:", String(e)), "")).then((text) => {
+      job.catch((e) => (console.log("model failed:", String(e)), "")).then((text) => {
         running--;
         if (!done) text ? finish(text) : start();
       });
@@ -119,6 +124,20 @@ export function firstAnswer(tries: (() => Promise<string>)[], wait: number): Pro
     start();
   });
 }
+
+// What Samantha runs on at turing.jaybulb.com. Her own weights only pick tools on the Mac; when they can hold a
+// conversation, this is the line to change.
+const SAMANTHA = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const BACKUP = "@cf/mistralai/mistral-small-3.1-24b-instruct";
+async function askCloudflare(env: Env, model: string, messages: { role: string; content: string }[]): Promise<string> {
+  const late = new Promise<never>((_, no) => setTimeout(() => no(new Error(`${model} took over 6 s`)), 6000));
+  const out: any = await timed(model === SAMANTHA ? "samantha" : "mistral", Promise.race([env.AI.run(model as any, { messages, max_tokens: 300 } as any), late]));
+  return String(out?.response ?? "").trim();
+}
+
+// For a question Samantha's site couldn't answer.
+export const quickAnswer = (env: Env) => (q: string) =>
+  askClaude(env, "Answer Joshua's question in one or two short spoken sentences, plain text, no lists.", [{ role: "user", content: q }], true).catch(() => "I don't know that one.");
 
 async function askGemini(env: Env, model: string, messages: { role: string; content: string }[]): Promise<string> {
   const res = await timed(model, fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {

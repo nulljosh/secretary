@@ -1,3 +1,4 @@
+import { callHistory, isCall, keepCallHistory } from "./turn.ts";
 import type { Env } from "./index.ts";
 import { transcriptSig } from "./transcript.ts";
 import { openingError } from "./prompts.ts";
@@ -133,10 +134,12 @@ export async function ownerReply(env: Env, rep: { number: string | null; text: s
 
 // Per-caller (or per-call) thread, an hour at a time.
 export async function loadHistory(env: Env, callSid: string) {
+  if (isCall(env, callSid)) return callHistory(env, callSid);
   const raw = await env.CONVOS.get(callSid);
   return raw ? (JSON.parse(raw) as { role: "user" | "assistant"; content: string }[]) : [];
 }
 
 export async function saveHistory(env: Env, callSid: string, history: unknown) {
+  if (isCall(env, callSid)) return keepCallHistory(env, callSid, history);
   await env.CONVOS.put(callSid, JSON.stringify(history), { expirationTtl: 3600 });
 }

@@ -227,3 +227,9 @@ test("a slow model gets a second one racing it, and a failed one is replaced at 
   assert.ok(Date.now() - t < 500);
   assert.equal(await firstAnswer([after(30, new Error("x")), after(5, "")], 10), "");
 });
+
+test("calls get a short project list", async () => {
+  const { spokenList } = await import("../src/ai.ts");
+  const list = "- X: Does x. https://x.jaybulb.com. $2, on the App Store https://apps.apple.com/app/id1\n- Y: Does y. https://y.jaybulb.com. not on the App Store, code on GitHub https://github.com/n/y\n- Z: Does z. https://z.jaybulb.com. web only, not on the App Store";
+  assert.equal(spokenList(list), "- X: Does x. x.jaybulb.com. $2 App Store.\n- Y: Does y. y.jaybulb.com. GitHub.\n- Z: Does z. z.jaybulb.com. Web.");
+});

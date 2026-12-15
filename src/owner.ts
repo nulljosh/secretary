@@ -49,7 +49,8 @@ export function ownerCallPrompt(open: boolean, week: Week[] = [], list: string[]
 }
 
 // Anything private while the call is still locked asks for the code instead of running.
-export const wantsUnlock = (reply: string) => /\[(?:UNLOCK|REMEMBER|DONE)\b/i.test(reply);
+export const savesSomething = (reply: string) => /\[\s*(?:REMEMBER|DONE)\b/i.test(reply) || /\b(?:REMEMBER|DONE):/.test(reply); // models drop the brackets now and then
+export const wantsUnlock = (reply: string) => savesSomething(reply) || /\[\s*UNLOCK\b/i.test(reply) || /\bUNLOCK\b/.test(reply);
 
 type KV = { get(k: string): Promise<string | null>; put(k: string, v: string): Promise<void> };
 export async function runOwnerTags(reply: string, kv: KV, fallback: (q: string) => Promise<string>): Promise<string> {

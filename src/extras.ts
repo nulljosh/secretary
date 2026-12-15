@@ -12,7 +12,7 @@ export async function askSamantha(q: string, fallback: (q: string) => Promise<st
       method: "POST",
       headers: { "content-type": "application/json", "User-Agent": "secretary" },
       body: JSON.stringify({ q: q.slice(0, 300) }),
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(2500),
     });
     const a = r.ok ? ((await r.json()) as { answer?: string }).answer ?? "" : "";
     if (a && !DONT_KNOW.test(a)) return a.slice(0, 400);

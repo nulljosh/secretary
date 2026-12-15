@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import worker from "../src/index.ts";
+import { CallTurn } from "../src/turn.ts";
 import { codeFor, spokenDigits, ownerCallPrompt, runOwnerTags } from "../src/owner.ts";
 
 const OWNER = "+16045550100";
@@ -20,6 +21,14 @@ async function rig(replies) {
       return new Response("ok");
     } }) },
   };
+  const objects = new Map();
+  env.CALL = { idFromName: (n) => n, get: (n) => {
+    if (!objects.has(n)) {
+      const store = new Map();
+      objects.set(n, new CallTurn({ storage: { get: async (k) => structuredClone(store.get(k)), put: async (k, v) => void store.set(k, v), setAlarm: async () => {}, deleteAll: async () => store.clear() } }, env));
+    }
+    return { fetch: (u, init) => objects.get(n).fetch(new Request(u, init)) };
+  } };
   const real = globalThis.fetch;
   globalThis.fetch = async (u, init) => {
     u = String(u);
@@ -126,7 +135,75 @@ test("typing in the app cuts in on a live call, and the reply she was writing is
   const path = r.redirects[0].replace("https://secretary.jaybulb.com", "");
   x = await r.hook(path, them);
   assert.match(x, /Yes, Friday works\./);
-  assert.deepEqual(JSON.parse(r.kv.get("CA1")).slice(-2).map((m) => m.content), ["does Friday work", "Yes, Friday works."]);
+  assert.deepEqual((await r.env.CALL.get("CA1").fetch("https://call/history").then((x) => x.json())).slice(-2).map((m) => m.content), ["does Friday work", "Yes, Friday works."]);
   assert.ok(!r.calls.get("CA1").lines.some((l) => l.text === "never said"));
   assert.match(await r.hook("/voice/say?text=Thanks%2C%20goodbye!", them), /goodbye!<\/Say><Hangup\/>/);
+});
+
+const them = { From: "+16045550199" }, pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const words = (r, x, said) => r.hook(x.match(/partialResultCallback="([^"]+)"/)[1].replaceAll("&amp;", "&"), { ...them, UnstableSpeechResult: said });
+
+test("she starts on the last half heard words, so the answer is ready when Twilio asks", async (t) => {
+  const r = await rig([async () => (await pause(300), "He has two main projects."), "Goodbye."]);
+  t.after(r.done);
+  const x = await r.hook("/voice", them);
+  const early = words(r, x, "what are his"); // still talking: never reaches the AI
+  await pause(50);
+  await Promise.all([early, words(r, x, "what are his apps")]);
+  assert.equal(r.systems.length, 1);
+  const t0 = Date.now();
+  const y = await r.hook(r.next(x), { ...them, SpeechResult: "What are his apps?" });
+  assert.match(y, /two main projects/);
+  assert.ok(Date.now() - t0 < 100);
+  assert.equal(r.systems.length, 1);
+  const h = await (await r.env.CALL.get("CA1").fetch("https://call/history")).json();
+  assert.deepEqual(h.map((m) => m.content), ["What are his apps?", "He has two main projects."]);
+});
+
+test("a head start on the wrong words is thrown away", async (t) => {
+  const r = await rig(["About his apps.", "About his games."]);
+  t.after(r.done);
+  const x = await r.hook("/voice", them);
+  await words(r, x, "what are his apps");
+  const y = await r.hook(r.next(x), { ...them, SpeechResult: "What are his apps and his games?" });
+  assert.match(y, /About his games/);
+  assert.doesNotMatch(y, /About his apps/);
+});
+
+test("a head start never saves anything, and never runs on a code", async (t) => {
+  const r = await rig(["Added. [REMEMBER: buy milk]", "Added. [REMEMBER: buy eggs]"]);
+  t.after(r.done);
+  const boss = { StirVerstat: "TN-Validation-Passed-A" };
+  const x = await r.hook("/voice", boss);
+  const partial = x.match(/partialResultCallback="([^"]+)"/)[1];
+  assert.match(partial, /\/voice\/partial\?ok=/);
+  await r.hook(partial, { UnstableSpeechResult: "add buy milk" });
+  assert.equal(r.systems.length, 1);
+  assert.ok(!r.kv.has("remember"));
+  await r.hook(r.next(x), { SpeechResult: "Add buy milk." });
+  assert.match(r.kv.get("remember"), /buy milk/);
+  assert.equal(r.systems.length, 1);
+  await r.hook("/voice/partial?code=1", { UnstableSpeechResult: "one two three four five six" });
+  assert.equal(r.systems.length, 1);
+});
+
+test("a slow answer gets a one moment, then the answer, and is not worked out again", async (t) => {
+  const r = await rig([async () => (await pause(1900), "Here it is.")]);
+  t.after(r.done);
+  const x = await r.hook("/voice", them);
+  const y = await r.hook(r.next(x), { ...them, SpeechResult: "hard question" });
+  assert.match(y, /One moment\./);
+  const back = y.match(/<Redirect>([^<]+)</)[1].replaceAll("&amp;", "&");
+  assert.equal(back, "/voice/gather?more=1");
+  assert.match(await r.hook(back, them), /Here it is\./);
+  assert.equal(r.systems.length, 2); // once each: Samantha's model, and the backup that raced it
+  assert.deepEqual(r.calls.get("CA1").lines.slice(1).map((l) => l.text), ["hard question", "Here it is."]);
+});
+
+test("a control word without its brackets is never spoken", async () => {
+  const { bracket } = await import("../src/turn.ts");
+  assert.equal(bracket("WAIT"), "[WAIT]");
+  assert.equal(bracket("PRESS 2"), "[PRESS 2]");
+  assert.equal(bracket("One moment. [TRANSFER]"), "One moment. [TRANSFER]");
+  assert.equal(bracket("Please wait, the press 2 option"), "Please wait, the press 2 option");
 });

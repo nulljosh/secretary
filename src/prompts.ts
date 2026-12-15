@@ -96,7 +96,7 @@ export function openingError(goal: string): string | null {
 // She ended an order without placing it (refused, changed, or over the cap).
 export const declinedOrder = (millie: string[]) => millie.some((t) => /joshua(?:'ll| will| is going to) (?:call|ring|phone)(?: you)? back/i.test(t));
 const ORDER_RULES =
-  "Joshua approved this exact order ahead of time, so you may place it, but only as written: no add-ons, upgrades or swaps the goal does not allow, and never go over its price cap. " +
+  "Joshua approved this exact order ahead of time, so you may place it, but only as written: no add-ons, upgrades or swaps the goal does not allow, and never go over its price cap. The cap is only for you: never say it or hint at a budget. " +
   "Your opening line has already been said, so never introduce yourself again. If it did not include the order, go straight to the order when they answer. " +
   "If they only say hello or sound confused, they did not hear you: say the whole order again in one sentence and do not move on until they respond to it. " +
   "If you asked whether they can hear you and they only say yes, that is not a yes to the order: ask if they can make it. " +
