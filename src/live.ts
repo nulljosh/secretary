@@ -31,6 +31,7 @@ export type LiveEvent = {
   summary?: string;
 };
 
+const tidy = (s: string) => s.replace(/\s+/g, " ").trim(); // Twilio leaves double spaces where it joins phrases
 const WEEK = 7 * 86400_000;
 const STUCK = 4 * 3600_000; // Twilio's longest call, so one whose end never arrived doesn't stay live
 
@@ -61,7 +62,7 @@ export function applyEvent(call: LiveCall | undefined, ev: LiveEvent, now: numbe
       if (text && !(who === "note" && last?.who === "note" && last.text === text)) c.lines.push({ who, text, at: now });
     };
     if (ev.asked) add("millie", ev.asked);
-    if (ev.said) add("them", ev.said.trim());
+    if (ev.said) add("them", tidy(ev.said));
     if (ev.reply) for (const l of replyLines(ev.reply)) add(l.who, l.text);
     if (ev.note) add("note", ev.note);
     if (ev.summary) c.summary = ev.summary;
@@ -79,7 +80,7 @@ export function partialFor(call: LiveCall | undefined, text: string): string | n
   if (!call || call.private || call.state !== "live" || !text.trim()) return null;
   const flat = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const last = call.lines.filter((l) => l.who === "them").at(-1);
-  return last && flat(last.text).startsWith(flat(text)) && call.lines.slice(-2).includes(last) ? null : text.trim();
+  return last && flat(last.text).startsWith(flat(text)) && call.lines.slice(-2).includes(last) ? null : tidy(text);
 }
 
 export class LiveFeed {

@@ -174,7 +174,7 @@ test("the live feed builds a call line by line", async () => {
   assert.equal(c.state, "ringing");
   c = applyEvent(c, { sid: "CA1", answered: true, reply: "One roll, please." }, 2);
   assert.equal(c.state, "live");
-  assert.equal(partialFor(c, "sure that will"), "sure that will");
+  assert.equal(partialFor(c, "sure  that will "), "sure that will");
   c = applyEvent(c, { sid: "CA1", asked: "Can you hear me?", said: "Sure, twenty minutes." }, 3);
   assert.equal(partialFor(c, "Sure, twenty"), null); // arrived after the whole line
   c = applyEvent(c, { sid: "CA1", reply: "[PRESS 1]" }, 4);
