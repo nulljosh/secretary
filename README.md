@@ -38,4 +38,4 @@ npx wrangler deploy
 ./macos/build.sh install   # the Mac app, macOS 13 or later
 ```
 
-Secrets (`npx wrangler secret put NAME`): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `TRIGGER_SECRET`, `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, optionally `ANTHROPIC_API_KEY`.
+Secrets (`npx wrangler secret put NAME`): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `OWNER_PHONE`, `CONTACTS` (family by name, as JSON), `TRIGGER_SECRET`, `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, optionally `ANTHROPIC_API_KEY`.

@@ -56,7 +56,8 @@ export function ownerBriefPrompt(goal: string, brief: string, memory: string[] =
   );
 }
 
-export function outboundSystemPrompt(goal: string, brief?: string) {
+// cell: the ten digits to key in when a menu asks for his phone number.
+export function outboundSystemPrompt(goal: string, brief?: string, cell = "6045550100") {
   return (
     (brief
       ? "You are calling Joshua's lawyer about his case. First confirm you reached that lawyer or their office; if not, say Joshua will call back and say goodbye without sharing anything. " +
@@ -71,7 +72,7 @@ export function outboundSystemPrompt(goal: string, brief?: string) {
     "retention line. State the goal early, answer their questions, negotiate if " +
     "needed. Keep replies short — this is spoken aloud. When the goal is reached " +
     "or the call has run its course, say a clear goodbye. Hold message or recording: reply only [WAIT]. " +
-    "Menu asks for a key or number: reply only [PRESS digits], like [PRESS 6045550100]. " +
+    "Menu asks for a key or number: reply only [PRESS digits], like [PRESS " + cell + "]. " +
     (isApprovedOrder(goal) ? ORDER_RULES : "Never invent account details or agree to any purchase or change. ") +
     "If anyone asks whether you are a real person, say honestly that you are Joshua's AI assistant. " +
     "Never transfer to an automated menu or recording. Only after a human agent has said their name and asked for Joshua's PIN or ID, reply only \"One moment, I'll connect Joshua.\" followed by [TRANSFER]."
@@ -112,10 +113,10 @@ const ORDER_RULES =
   "Never ask them to read anything back, and never repeat a question they already answered. Once the order is done and they say thanks or goodbye, you say goodbye too. " +
   "If they cannot do it as written or the total is over the cap, do not improvise: say Joshua will call back, and say goodbye. ";
 
-// People Millie knows by number. Added to the prompt when they text or call.
-export const KNOWN_CALLERS: Record<string, string> = {
-  "+16045550101": " This is Joshua's mom. Greet her warmly as Joshua's mom.",
-  "+16042400180":
+// People Millie knows, by their name in CONTACTS. Added to the prompt when they text or call.
+export const FAMILY: Record<string, string> = {
+  mom: " This is Joshua's mom. Greet her warmly as Joshua's mom.",
+  dad:
     " This is Joshua's dad. He picked your name. Greet him warmly as Joshua's dad. He runs Best Choice Garage Doors " +
     "(bcgd.jaybulb.com, 604 240 0180): a family garage door repair company in Langley, BC, 30+ years and three " +
     "generations, no subcontractors, repair first with no upsell, same-day and 24/7 emergency service across the " +

@@ -1,13 +1,10 @@
 import type { Env } from "./index.ts";
 import { sendSms, notify, loadHistory, saveHistory, ownerReply } from "./outbound.ts";
-import { parseReply, parseStatus, applyStatus } from "./screen.ts";
-
-// Names Joshua can use instead of numbers in plan, confirm and reply.
-export const CONTACTS: Record<string, string> = { mom: "+16045550101", dad: "+16042400180" };
+import { parseReply, parseStatus, applyStatus, contacts, whoIs } from "./screen.ts";
 
 // How a number reads in a text to Joshua: Mom, or 604 555 0199.
-export function nameFor(number: string): string {
-  const who = Object.entries(CONTACTS).find(([, n]) => n === number)?.[0];
+export function nameFor(env: Pick<Env, "CONTACTS">, number: string): string {
+  const who = whoIs(env, number);
   if (who) return who[0].toUpperCase() + who.slice(1);
   return /^\+1\d{10}$/.test(number) ? number.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "$1 $2 $3") : number || "Unknown number";
 }
@@ -16,7 +13,7 @@ type Plan = { q: string; who: Record<string, string | null> };
 const TTL = { expirationTtl: 86400 * 2 };
 
 // "plan mom, dad Wildwood tomorrow at 4 or 7?" -> who to ask and what to ask them.
-export function parsePlan(body: string): { numbers: string[]; q: string } | null {
+export function parsePlan(body: string, known: Record<string, string> = {}): { numbers: string[]; q: string } | null {
   const m = body.trim().match(/^plan\s+(.+)$/is);
   if (!m) return null;
   const words = m[1].split(/\s+/);
@@ -24,7 +21,7 @@ export function parsePlan(body: string): { numbers: string[]; q: string } | null
   let i = 0;
   for (; i < words.length; i++) {
     const names = words[i].split(",").filter(Boolean);
-    const nums = names.map((n) => CONTACTS[n.toLowerCase()] ?? toE164(n));
+    const nums = names.map((n) => known[n.toLowerCase()] ?? toE164(n));
     if (!names.length || nums.some((n) => !n)) break;
     numbers.push(...(nums as string[]));
   }
@@ -45,7 +42,7 @@ function toE164(raw: string): string | null {
   return null;
 }
 
-const nameOf = (n: string) => Object.keys(CONTACTS).find((k) => CONTACTS[k] === n) ?? n;
+const nameOf = (env: Env) => (n: string) => whoIs(env, n) ?? n;
 
 // Text someone as Millie and drop it into their thread so she has context when they answer.
 async function textAs(env: Env, to: string, text: string) {
@@ -59,8 +56,8 @@ export async function startPlan(env: Env, p: { numbers: string[]; q: string }): 
   const plan: Plan = { q: p.q, who: Object.fromEntries(p.numbers.map((n) => [n, null])) };
   await env.CONVOS.put("plan", JSON.stringify(plan), TTL);
   const sent = await Promise.all(p.numbers.map((n) => textAs(env, n, `Hi, it's Millie for Joshua. ${p.q}`)));
-  const failed = p.numbers.filter((_, i) => !sent[i]).map(nameOf);
-  return `Asked ${p.numbers.map(nameOf).join(", ")}. I'll text you when everyone answers.` + (failed.length ? ` Couldn't reach ${failed.join(", ")}.` : "");
+  const failed = p.numbers.filter((_, i) => !sent[i]).map(nameOf(env));
+  return `Asked ${p.numbers.map(nameOf(env)).join(", ")}. I'll text you when everyone answers.` + (failed.length ? ` Couldn't reach ${failed.join(", ")}.` : "");
 }
 
 // An inbound text from someone in the open plan counts as their answer; once all are in, Joshua gets the roundup.
@@ -72,7 +69,7 @@ export async function recordAnswer(env: Env, from: string, body: string) {
   plan.who[from] = body.slice(0, 300);
   await env.CONVOS.put("plan", JSON.stringify(plan), TTL);
   if (Object.values(plan.who).every((a) => a !== null))
-    await notify(env, `Everyone answered "${plan.q}": ` + Object.entries(plan.who).map(([n, a]) => `${nameOf(n)}: ${a}`).join(" | ") + `. Text "confirm <final plan>" to tell them all.`);
+    await notify(env, `Everyone answered "${plan.q}": ` + Object.entries(plan.who).map(([n, a]) => `${nameOf(env)(n)}: ${a}`).join(" | ") + `. Text "confirm <final plan>" to tell them all.`);
 }
 
 export async function confirmPlan(env: Env, text: string): Promise<string> {
@@ -81,12 +78,12 @@ export async function confirmPlan(env: Env, text: string): Promise<string> {
   const who = Object.keys((JSON.parse(raw) as Plan).who);
   await Promise.all(who.map((n) => textAs(env, n, `Millie here, it's set: ${text}`)));
   await env.CONVOS.delete("plan");
-  return `Told ${who.map(nameOf).join(", ")}: ${text}`;
+  return `Told ${who.map(nameOf(env)).join(", ")}: ${text}`;
 }
 
 // Joshua's plan, confirm, reply and status texts in one place, so index.ts stays small. Null means it wasn't one of them.
 export async function ownerPlanCommand(env: Env, body: string): Promise<string | null> {
-  const p = parsePlan(body);
+  const p = parsePlan(body, contacts(env));
   if (p) return startPlan(env, p);
   const c = parseConfirm(body);
   if (c) return confirmPlan(env, c);

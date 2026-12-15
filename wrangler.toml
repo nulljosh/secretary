@@ -34,10 +34,11 @@ new_sqlite_classes = ["CallTurn"]
 #   TWILIO_AUTH_TOKEN   - from Twilio console, verifies inbound webhooks + authenticates outbound Calls API
 #   TWILIO_ACCOUNT_SID  - from Twilio console
 #   TWILIO_PHONE_NUMBER - the Twilio number outbound calls dial from, e.g. +17781234567
+#   OWNER_PHONE         - Joshua's cell: texts are forwarded there, and it's how Millie knows him
+#   CONTACTS            - family by name, as JSON: {"mom":"+16045550101","dad":"+16045550102"}
 #   TRIGGER_SECRET      - random string you invent; required as a Bearer token to hit POST /call/start
 
 [vars]
-OWNER_PHONE = "+16045550100"
 ELEVENLABS_VOICE = "hpp4J3VqNfWAUOO0d1Us"  # Bella: professional, bright, warm
 
 [assets]

@@ -3,6 +3,18 @@ export function isSpoofed(params: Record<string, string>): boolean {
   return (params.StirVerstat ?? "").startsWith("TN-Validation-Failed");
 }
 
+// Family by name, {"mom":"+1..."}, kept as a Cloudflare secret because this repo is public.
+// Joshua can use the names in plan, confirm and reply, and Millie greets them (FAMILY in prompts.ts).
+export function contacts(env: { CONTACTS?: string }): Record<string, string> {
+  try {
+    return JSON.parse(env.CONTACTS || "{}");
+  } catch {
+    console.log("CONTACTS is not valid JSON");
+    return {};
+  }
+}
+export const whoIs = (env: { CONTACTS?: string }, number: string) => Object.entries(contacts(env)).find(([, n]) => n === number)?.[0];
+
 // Owner texts like "block 604-555-1234" or "unblock +16045551234". Anything else returns null and goes to the AI.
 export function parseOwnerCommand(body: string): { action: "block" | "unblock"; number: string } | null {
   const m = body.trim().match(/^(block|unblock)\s+(.+)$/i);

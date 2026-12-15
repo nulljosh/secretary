@@ -73,7 +73,7 @@ Twilio is the phone line. Rough rates: the number is about $1.15 a month, a text
 |---|---|
 | Change what it says | Edit `SYSTEM_PROMPT` in `src/index.ts`, then `npm run deploy` |
 | Change the voice | Set `ELEVENLABS_VOICE` in `wrangler.toml` to another ElevenLabs voice id. When ElevenLabs is out of credit it falls back to Twilio's `Polly.Joanna-Neural` on its own |
-| Send forwards somewhere else | `OWNER_PHONE` in `wrangler.toml` |
+| Send forwards somewhere else | `npx wrangler secret put OWNER_PHONE` |
 | Swap an AI key | `npx wrangler secret put GEMINI_API_KEY` (or `ANTHROPIC_API_KEY`) |
 | See what happened on a call | `npx wrangler tail` while it runs, or the Twilio call log |
 

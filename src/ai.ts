@@ -2,7 +2,8 @@ import type { Env } from "./index.ts";
 import { recall } from "./memory.ts";
 import { remembered } from "./extras.ts";
 import { ASK_RULES, LIST_RULES, listText, ownerCallPrompt, type Week } from "./owner.ts";
-import { SYSTEM_PROMPT, TEXT_RULES, CALL_RULES, KNOWN_CALLERS, ownerPrompt } from "./prompts.ts";
+import { whoIs } from "./screen.ts";
+import { SYSTEM_PROMPT, TEXT_RULES, CALL_RULES, FAMILY, ownerPrompt } from "./prompts.ts";
 
 // Joshua's public project list, read live from jaybulb.com and cached a day, so texters can ask what he makes.
 // One line per project from the #apps list on jaybulb.com: name, what it does, link, price, where to get it.
@@ -51,7 +52,7 @@ export async function inboundPrompt(env: Env, spoken: boolean, from = "") {
     const [week, quiet, note, list] = await Promise.all([lastWeek(env), env.CONVOS.get("quiet"), env.CONVOS.get("status"), remembered(env.CONVOS)]);
     return ownerPrompt(week, !!quiet, note, ASK_RULES + LIST_RULES + listText(list));
   }
-  let base = SYSTEM_PROMPT + (spoken ? CALL_RULES : TEXT_RULES) + (KNOWN_CALLERS[from] ?? "") + (from ? await recall(env.CONVOS, from) : "");
+  let base = SYSTEM_PROMPT + (spoken ? CALL_RULES : TEXT_RULES) + (FAMILY[whoIs(env, from) ?? ""] ?? "") + (from ? await recall(env.CONVOS, from) : "");
   const status = await env.CONVOS.get("status");
   if (status) base += ` Joshua's own note on his availability: "${status}". Use it when someone asks if he's free or wants to make plans, and still pass the request on.`;
   const list = await portfolio(env);

@@ -13,6 +13,7 @@ export interface Env {
   TRIGGER_SECRET: string;
   MACHINE_TRIGGER?: string;
   OWNER_PHONE: string;
+  CONTACTS?: string; // family by name, as JSON
   BRIEF_READ_KEY?: string; // jaybulb-api key that can only GET Joshua's Temida brief_data
   BRIEF_API?: string;
   BRIEF_TRIGGER?: string; // bearer for POST /brief/me, which only calls OWNER_PHONE
@@ -233,7 +234,7 @@ export default {
       const body = params.Body ?? "";
       // Forward first, so the message reaches Joshua even when the AI is down.
       if (from !== env.OWNER_PHONE) {
-        await notify(env, `${nameFor(from)}: ${body}`);
+        await notify(env, `${nameFor(env, from)}: ${body}`);
         ctx.waitUntil(env.CONVOS.put("last", from, { expirationTtl: 86400 * 7 }));
         ctx.waitUntil(recordAnswer(env, from, body));
       }
@@ -274,7 +275,7 @@ export default {
       if (from === env.OWNER_PHONE) reply = await runOwnerTags(reply, env.CONVOS, quick);
       const cb = takeCallback(reply);
       reply = cb.reply;
-      if (cb.callback) await notify(env, `Call back ${nameFor(from)} ${cb.callback.when}, ${cb.callback.why}`);
+      if (cb.callback) await notify(env, `Call back ${nameFor(env, from)} ${cb.callback.when}, ${cb.callback.why}`);
       history.push({ role: "assistant", content: reply });
       await saveHistory(env, from, history);
       if (from !== env.OWNER_PHONE) {
@@ -490,7 +491,7 @@ export default {
       }
       const cb = !goal ? takeCallback(reply) : { reply, callback: null };
       reply = goal ? spokenCap(cb.reply) : cb.reply;
-      if (cb.callback) await notify(env, `Call back ${nameFor(params.From)} ${cb.callback.when}, ${cb.callback.why}`);
+      if (cb.callback) await notify(env, `Call back ${nameFor(env, params.From)} ${cb.callback.when}, ${cb.callback.why}`);
       history.push({ role: "assistant", content: reply });
       show({ reply });
       const say = async (text: string) => (made?.text === text ? made.xml : speak(env, url.origin, text, true));
@@ -586,7 +587,7 @@ export default {
         link = ` ${url.host}/t/${code}`;
       }
       const test = params.From === params.To; // Millie ringing her own number to test herself isn't news
-      const name = nameFor(outbound ? params.To : params.From);
+      const name = nameFor(env, outbound ? params.To : params.From);
       if (!mine && !test) await notify(env, said ? `${outbound ? "To " : ""}${name}: ${said}${link}` : `Missed call, ${name}`);
       return new Response("ok");
     }

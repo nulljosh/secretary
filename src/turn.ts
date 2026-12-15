@@ -60,7 +60,7 @@ export async function think(env: Env, t: Turn, before: Msg[], stillWanted = () =
   }
   try {
     const system = goal
-      ? toOwner ? ownerBriefPrompt(goal, brief!.text, await remembered(env.CONVOS)) : outboundSystemPrompt(goal, brief?.text)
+      ? toOwner ? ownerBriefPrompt(goal, brief!.text, await remembered(env.CONVOS)) : outboundSystemPrompt(goal, brief?.text, env.OWNER_PHONE.slice(-10))
       : t.boss ? await ownerCall(env, t.open)
       : (await inboundPrompt(env, true, t.from)) + (lang === "fr" ? " The caller chose French: reply only in French." : "");
     let reply = bracket(await askClaude(env, system, mine.endsWith("…") ? [...history.slice(0, -1), { role: "user", content: t.said + cutOff(mine) }] : history, true));
