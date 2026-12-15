@@ -8,7 +8,7 @@ Secretary is the phone number +1 604 262 1424, answered by an AI on Joshua Tromm
 - **Twilio** carries the call or text. It turns what you say on a call into text, and keeps its own logs of calls and messages under its policy.
 - **An AI writes the reply.** The words of the conversation go to one of Google Gemini, Anthropic Claude or Cloudflare Workers AI, whichever is answering that day.
 - **ElevenLabs** turns the assistant's spoken replies into a voice. It gets the assistant's words, not yours.
-- **Joshua gets your message.** Every text you send, and a short summary of every call, is texted to Joshua with your number. That copy lives on his phone. He can also read a call as it happens, in his own app.
+- **Joshua gets your message.** Every text you send, and a short summary of every call, is texted to Joshua with your number. That copy lives on his phone. He can also read a call as it happens, in his own app, and type something for the assistant to say.
 - **Spam screening.** Calls whose caller ID fails the phone network's verification are turned away, and Joshua can block a number.
 - **Urgent calls.** If you say a call is urgent, Secretary may connect you to Joshua's phone.
 

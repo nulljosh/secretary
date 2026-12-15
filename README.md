@@ -1,6 +1,6 @@
 <img src="icon.svg" width="80" height="80" alt="Secretary icon">
 
-![version](https://img.shields.io/badge/version-v10.1.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-v10.2.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
 A phone number that answers for you.
 
@@ -14,7 +14,8 @@ Call or text **+1 604 262 1424**. Millie, an AI, picks up, says she's an AI, ans
 - **Urgent calls ring through** to Joshua's cell. Text `quiet on` and they wait for one digest instead.
 - **Calls for Joshua.** Text `call 604-555-1234 ask about their hours` and Millie dials, works through hold music and menus, and sends back a transcript.
 - **Places an order he approved.** She says it the moment they pick up, repeats it if nobody heard, never goes over his limit, and tells him plainly if it didn't go through.
-- **Live in a Mac app.** Every word of a call as it's said, with the last seven days on the side.
+- **Live in a Mac app.** Every word of a call as it's said, with the last seven days on the side. Type a line and Millie cuts in and says it.
+- **Answers Joshua himself.** He can ask for the weather, his messages, his list, or anything else, which goes to [Samantha](https://turing.jaybulb.com), his own AI. Private things need a code texted to his phone.
 - **Remembers callers** for 30 days. Text `forget me` to erase it.
 - **Screens spam.** Spoofed caller IDs are turned away, and `block` works on any number.
 - **Free to run.** Gemini's free tier, Claude as an upgrade, Workers AI as a backup.

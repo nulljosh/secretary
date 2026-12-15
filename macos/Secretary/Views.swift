@@ -30,7 +30,7 @@ struct MainView: View {
             case .needsKey, .badKey: KeyView(feed: feed)
             default:
                 if let call = feed.selected {
-                    CallView(call: call, partial: feed.partials[call.sid]).id(call.sid)
+                    CallView(call: call, partial: feed.partials[call.sid], say: { await feed.say($0, on: call) }).id(call.sid)
                 } else {
                     Empty(title: "No calls yet", text: "When Millie picks up or dials, the call shows up here as it happens.")
                 }
@@ -133,6 +133,7 @@ struct LiveDot: View {
 struct CallView: View {
     let call: Call
     let partial: String?
+    var say: (String) async -> String? = { _ in nil }
     @State private var atBottom = true
     @State private var copied = false
 
@@ -151,6 +152,7 @@ struct CallView: View {
             } else {
                 thread
             }
+            if call.state == "live" && !call.isPrivate { SayBar(say: say) }
         }
         .toolbar {
             Button {
@@ -222,6 +224,52 @@ struct CallView: View {
     private func follow(_ scroll: ScrollViewProxy) {
         guard call.isLive, atBottom else { return }
         DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.2)) { scroll.scrollTo("end", anchor: .bottom) } }
+    }
+}
+
+/// Type a line and Millie stops what she's doing and says it, word for word.
+@MainActor
+struct SayBar: View {
+    let say: (String) async -> String?
+    @State private var text = ""
+    @State private var sending = false
+    @State private var problem: String?
+    @FocusState private var focused: Bool
+
+    private var line: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let problem { Text(problem).font(.callout).foregroundStyle(.red).padding(.horizontal, 14) }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Cut in and have Millie say…", text: $text, axis: .vertical)
+                    .textFieldStyle(.plain).font(.system(size: 15)).lineLimit(1...4)
+                    .focused($focused).onSubmit { send() }
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(Color.bubble, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                Button { send() } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 36, height: 36).background(Color.brand, in: Circle()).contentShape(Circle())
+                }
+                .buttonStyle(.plain).disabled(line.isEmpty || sending).opacity(line.isEmpty || sending ? 0.4 : 1)
+                .help("Say it on the call").accessibilityLabel("Say it on the call")
+            }
+        }
+        .frame(maxWidth: 712).frame(maxWidth: .infinity)
+        .padding(.horizontal, 24).padding(.vertical, 12)
+        .overlay(alignment: .top) { Divider() }
+        .onChange(of: text) { if $0.count > 400 { text = String($0.prefix(400)) } }
+    }
+
+    private func send() {
+        let words = line
+        guard !words.isEmpty, !sending else { return }
+        sending = true; problem = nil
+        Task {
+            problem = await say(words)
+            if problem == nil { text = "" }
+            sending = false; focused = true
+        }
     }
 }
 

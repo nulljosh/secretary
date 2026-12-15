@@ -1,5 +1,7 @@
 import type { Env } from "./index.ts";
 import { recall } from "./memory.ts";
+import { remembered } from "./extras.ts";
+import { ASK_RULES, LIST_RULES, listText, ownerCallPrompt, type Week } from "./owner.ts";
 import { SYSTEM_PROMPT, TEXT_RULES, CALL_RULES, KNOWN_CALLERS, ownerPrompt } from "./prompts.ts";
 
 // Joshua's public project list, read live from jaybulb.com and cached a day, so texters can ask what he makes.
@@ -30,14 +32,19 @@ async function portfolio(env: Env) {
   }
 }
 
+const lastWeek = async (env: Env) => (await env.CONVOS.list<Week>({ prefix: "t:" })).keys.flatMap((k) => (k.metadata ? [k.metadata] : []));
+
+// Joshua on the phone. open: the call is proven to be him, so his list and messages go in.
+export async function ownerCall(env: Env, open: boolean): Promise<string> {
+  if (!open) return ownerCallPrompt(false);
+  const [week, list] = await Promise.all([lastWeek(env), remembered(env.CONVOS)]);
+  return ownerCallPrompt(true, week.filter((w) => !w.hush), list); // case calls stay out: the live feed shows this call's words
+}
+
 export async function inboundPrompt(env: Env, spoken: boolean, from = "") {
   if (!spoken && from === env.OWNER_PHONE) {
-    const [{ keys }, quiet, note] = await Promise.all([
-      env.CONVOS.list<{ kind: string; who: string; at: number; line: string }>({ prefix: "t:" }),
-      env.CONVOS.get("quiet"),
-      env.CONVOS.get("status"),
-    ]);
-    return ownerPrompt(keys.flatMap((k) => (k.metadata ? [k.metadata] : [])), !!quiet, note);
+    const [week, quiet, note, list] = await Promise.all([lastWeek(env), env.CONVOS.get("quiet"), env.CONVOS.get("status"), remembered(env.CONVOS)]);
+    return ownerPrompt(week, !!quiet, note, ASK_RULES + LIST_RULES + listText(list));
   }
   let base = SYSTEM_PROMPT + (spoken ? CALL_RULES : TEXT_RULES) + (KNOWN_CALLERS[from] ?? "") + (from ? await recall(env.CONVOS, from) : "");
   const status = await env.CONVOS.get("status");

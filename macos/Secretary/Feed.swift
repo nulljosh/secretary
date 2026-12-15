@@ -77,6 +77,7 @@ final class Feed: ObservableObject {
     @Published var selection: String?
 
     private var loop: Task<Void, Never>?
+    private var key = ""
     private let url: URL
     private static let keyFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/secretary/live-key")
 
@@ -92,6 +93,7 @@ final class Feed: ObservableObject {
         let key = ProcessInfo.processInfo.environment["SECRETARY_KEY"]
             ?? (try? String(contentsOf: Self.keyFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let key, !key.isEmpty else { link = .needsKey; return }
+        self.key = key
         link = .connecting
         loop = Task { [weak self] in
             var wait: UInt64 = 1
@@ -115,6 +117,24 @@ final class Feed: ObservableObject {
         try Data(key.trimmingCharacters(in: .whitespacesAndNewlines).utf8).write(to: Self.keyFile, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.keyFile.path)
         start()
+    }
+
+    /// Has Millie stop and say this on the call right now. Returns what went wrong, or nil.
+    func say(_ text: String, on call: Call) async -> String? {
+        var parts = URLComponents(url: url.appendingPathComponent("say"), resolvingAgainstBaseURL: false)!
+        parts.scheme = url.scheme == "ws" ? "http" : "https"
+        var req = URLRequest(url: parts.url!, timeoutInterval: 10)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONEncoder().encode(["sid": call.sid, "text": text])
+        do {
+            let (data, res) = try await URLSession.shared.data(for: req)
+            if (res as? HTTPURLResponse)?.statusCode == 200 { return nil }
+            return (try? JSONDecoder().decode([String: String].self, from: data))?["error"] ?? "That didn't go through."
+        } catch {
+            return "Couldn't reach Millie. Check the connection."
+        }
     }
 
     /// Stays until the connection drops. True if the key was turned down.

@@ -23,10 +23,11 @@ import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked
 import { isApprovedOrder, openingLine, declinedOrder, outboundSystemPrompt, ownerBriefPrompt } from "./prompts.ts";
 import { runTags, remembered } from "./extras.ts";
 import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief, openItems, matchItem, takeDone, tickItem, noteSettles } from "./cases.ts";
-import { askClaude, inboundPrompt } from "./ai.ts";
+import { askClaude, inboundPrompt, ownerCall } from "./ai.ts";
+import { attested, codeFor, passFor, runOwnerTags, spokenDigits, TRIES, wantsUnlock } from "./owner.ts";
 import { ownerPlanCommand, recordAnswer } from "./plan.ts";
 import { dial, startOutboundCall, transcriptUrl, sendSms, sendOutboundSms, notify, setQuiet, loadHistory, saveHistory } from "./outbound.ts";
-import { feed, openFeed, type LiveEvent } from "./live.ts";
+import { feed, liveCall, openFeed, sayNow, type LiveEvent } from "./live.ts";
 export { parsePortfolio } from "./ai.ts";
 export { LiveFeed } from "./live.ts";
 
@@ -224,8 +225,9 @@ export default {
       });
     }
 
-    // The Mac app listens here. Read only, see src/live.ts.
+    // The Mac app listens on /live, and what Joshua types there is spoken through /live/say. See src/live.ts.
     if (url.pathname === "/live") return openFeed(req, env);
+    if (req.method === "POST" && url.pathname === "/live/say") return sayNow(req, env, url.origin);
 
     if (req.method !== "POST") return new Response("ok");
 
@@ -236,6 +238,10 @@ export default {
     if (!(await verifyTwilioSignature(req, env, req.url, params))) {
       return new Response("invalid signature", { status: 403 });
     }
+
+    // Millie's own model, for a question Samantha couldn't answer.
+    const quick = (q: string) =>
+      askClaude(env, "Answer Joshua's question in one or two short spoken sentences, plain text, no lists.", [{ role: "user", content: q }]).catch(() => "I don't know that one.");
 
     // Tell the live feed, without making the caller wait for it.
     const show = (ev: Omit<LiveEvent, "sid">) => ctx.waitUntil(feed(env, { sid: params.CallSid, ...ev }));
@@ -249,6 +255,7 @@ export default {
     // The number is public, so cap each stranger per day: a spammer can't run up Joshua's Twilio bill.
     // ponytail: KV counter, eventually consistent, can overshoot by a few under a burst
     const limit = url.pathname === "/sms" ? 30 : url.pathname === "/voice" ? 5 : 0;
+    if (limit === 5 && params.From === env.OWNER_PHONE && isSpoofed(params)) return twiml("<Reject/>");
     if (limit && params.From !== env.OWNER_PHONE) {
       // Blocked numbers and spoofed caller IDs get nothing: no reply, no ring.
       if ((await isBlocked(env.CONVOS, params.From)) || (limit === 5 && isSpoofed(params))) return twiml(limit === 30 ? "" : "<Reject/>");
@@ -301,6 +308,7 @@ export default {
         // The text was already forwarded to Joshua above, so this is true even with every AI down.
         return twiml(`<Message>Thanks, I passed your message to Joshua.</Message>`);
       }
+      if (from === env.OWNER_PHONE) reply = await runOwnerTags(reply, env.CONVOS, quick);
       const cb = takeCallback(reply);
       reply = cb.reply;
       if (cb.callback) await notify(env, `Callback requested by ${from}: ${cb.callback.when}, about ${cb.callback.why}`);
@@ -312,6 +320,30 @@ export default {
         ctx.waitUntil(env.CONVOS.put(`t:sms${from}`, JSON.stringify(history), { expirationTtl: 86400 * 7, metadata: meta }));
       }
       return twiml(`<Message>${xmlEscape(reply)}</Message>`);
+    }
+
+    if (url.pathname === "/voice" && params.From === env.OWNER_PHONE) {
+      const hey = "Hi Joshua, it's Millie. What do you need?";
+      show({ start: { dir: "in", who: params.From }, reply: hey });
+      const open = attested(params) ? `?ok=${await passFor(env, params.CallSid)}` : "";
+      return twiml(await listen(env, url.origin, `/voice/gather${open}`, await speak(env, url.origin, hey), true));
+    }
+
+    // What Joshua typed in the app, said word for word. Then the call carries on as before.
+    if (url.pathname === "/voice/say") {
+      const text = url.searchParams.get("text") ?? "", goal = url.searchParams.get("goal");
+      const [history, call] = await Promise.all([loadHistory(env, params.CallSid), liveCall(env, params.CallSid)]);
+      // Their last words may still have been waiting on a reply, so they aren't in the history yet.
+      const last = call?.lines.filter((l) => l.who !== "note").at(-1);
+      if (last?.who === "them" && history.at(-1)?.content !== last.text) history.push({ role: "user", content: last.text });
+      history.push({ role: "assistant", content: text });
+      show({ reply: text });
+      await saveHistory(env, params.CallSid, history);
+      if (isGoodbye(text)) return twiml((await speak(env, url.origin, text)) + "<Hangup/>");
+      const fr = !goal && (await env.CONVOS.get(`lang:${params.CallSid}`)) === "fr";
+      const order = !!goal && isApprovedOrder(goal);
+      const [voiced, still] = await Promise.all([speak(env, url.origin, text), order ? speak(env, url.origin, STILL_THERE) : ""]);
+      return twiml(await listen(env, url.origin, goal ? `/voice/gather?goal=${encodeURIComponent(goal)}` : "/voice/gather", voiced, !goal, fr, false, order ? [still] : []));
     }
 
     if (url.pathname === "/voice") {
@@ -345,10 +377,31 @@ export default {
 
     if (url.pathname === "/voice/gather") {
       const callSid = params.CallSid;
-      const said = params.SpeechResult ?? "";
+      let said = params.SpeechResult ?? "";
       // A goal stored under goal:<CallSid> swaps the goal mid-call.
       const goal = (url.searchParams.get("goal") && (await env.CONVOS.get(`goal:${params.CallSid}`))) || url.searchParams.get("goal");
-      const action = goal ? `/voice/gather?goal=${encodeURIComponent(goal)}` : "/voice/gather";
+      let action = goal ? `/voice/gather?goal=${encodeURIComponent(goal)}` : "/voice/gather";
+      // Joshua on his own line. ok: this call is proven to be him. code: how many codes he has tried, plus one.
+      const boss = !goal && params.From === env.OWNER_PHONE;
+      let open = boss && url.searchParams.get("ok") === (await passFor(env, callSid));
+      let tries = boss ? Number(url.searchParams.get("code") ?? 0) : 0;
+      if (open) action += `?ok=${await passFor(env, callSid)}`;
+      else if (tries) {
+        const digits = tries > TRIES ? "" : params.Digits || spokenDigits(said); // out of tries: a number is just a number again
+        if (digits && digits === (await codeFor(env, callSid))) {
+          open = true;
+          said = "(He read back the right code. Now do what he asked before that.)";
+          action += `?ok=${await passFor(env, callSid)}`;
+        } else {
+          if (digits.length >= 4) tries++;
+          action += `?code=${tries}`;
+          if (digits.length >= 4) {
+            const no = tries <= TRIES ? "That's not the code. Try it once more." : "That's not it either, so I'll keep that part locked on this call. Anything else?";
+            show({ said: "(a code)", reply: no });
+            return twiml((await listen(env, url.origin, action, await speak(env, url.origin, no), true)).replaceAll('numDigits="1"', tries <= TRIES ? 'numDigits="6"' : 'numDigits="1"'));
+          }
+        }
+      }
       const again = goal ? url.searchParams.get("again") : null; // they are answering a repeated line, not the one before it
       // ponytail: hold loop is bounded by the call's TimeLimit, not a counter
       const next = again && !said ? `${action}&amp;again=${again === "order" ? "order" : "still"}` : action;
@@ -356,7 +409,7 @@ export default {
       if (!said && goal) return twiml(hold);
       // Inbound callers can switch to French by saying "français"; the choice lasts the call.
       const fr = !goal && (await env.CONVOS.get(`lang:${callSid}`)) === "fr";
-      if (!goal && !fr && (/\bfran[cç]ais\b/i.test(said) || params.Digits === "9")) {
+      if (!goal && !fr && !boss && (/\bfran[cç]ais\b/i.test(said) || params.Digits === "9")) {
         await env.CONVOS.put(`lang:${callSid}`, "fr", { expirationTtl: 3600 });
         const bonjour = "Bonjour, ici Millie, l'assistante de Joshua. Comment puis-je vous aider?";
         show({ said: said || "Pressed 9 for French", reply: bonjour });
@@ -372,7 +425,7 @@ export default {
       const asked = again ? (again === "order" && orderLines(goal!)[1]) || STILL_THERE : undefined;
       if (asked) history.push({ role: "assistant", content: asked });
       history.push({ role: "user", content: said });
-      show({ asked, said });
+      show({ asked, said: open && said.startsWith("(He read") ? "(the code)" : said });
       // ponytail: hard cap so a stuck call (an IVR loop, two bots) can't run up the Twilio bill forever
       if (history.length > (goal ? 160 : 40)) {
         await saveHistory(env, callSid, history);
@@ -383,15 +436,29 @@ export default {
       const briefRaw = goal && (await env.CONVOS.get(`brief:${callSid}`));
       const brief: LiveBrief | null = briefRaw ? JSON.parse(briefRaw) : null;
       const toOwner = !!brief && params.To === env.OWNER_PHONE;
-      const system = goal ? (toOwner ? ownerBriefPrompt(goal, brief!.text, await remembered(env.CONVOS)) : outboundSystemPrompt(goal, brief?.text)) : (await inboundPrompt(env, true, params.From)) + (fr ? " The caller chose French: reply only in French." : "");
+      const system = goal ? (toOwner ? ownerBriefPrompt(goal, brief!.text, await remembered(env.CONVOS)) : outboundSystemPrompt(goal, brief?.text)) : boss ? await ownerCall(env, open) : (await inboundPrompt(env, true, params.From)) + (fr ? " The caller chose French: reply only in French." : "");
       let reply: string;
+      const began = Date.now();
       try {
         reply = await askClaude(env, system, history);
+        if (boss && !open && wantsUnlock(reply)) reply = "[UNLOCK]";
+        else if (boss) reply = await runOwnerTags(reply, env.CONVOS, quick);
       } catch (e) {
         console.log("voice reply failed:", String(e));
         const sorry = "Sorry, I'm having trouble right now. I'll let Joshua know you called. Goodbye.";
         show({ reply: sorry });
         return twiml(await speak(env, url.origin, sorry) + "<Hangup/>");
+      }
+      // Joshua cut in from the app while this was being written: Twilio has moved on, so it was never said.
+      if (((await liveCall(env, callSid))?.took ?? 0) > began) return twiml("");
+      if (reply === "[UNLOCK]") {
+        const first = !tries;
+        if (first) await sendSms(env, env.OWNER_PHONE, `Secretary code ${await codeFor(env, callSid)}. Read it to Millie on the call you're on. Not on a call? Someone is using your number, so ignore this.`);
+        const line = tries > TRIES ? "That part stays locked on this call. Text me instead and I'll answer there." : first ? "I just texted you a code. Read it to me, or key it in." : "Read me the code I texted you, or key it in.";
+        history.push({ role: "assistant", content: line });
+        show({ reply: line });
+        await saveHistory(env, callSid, history);
+        return twiml((await listen(env, url.origin, `/voice/gather?code=${Math.max(tries, 1)}`, await speak(env, url.origin, line), true)).replaceAll('numDigits="1"', tries > TRIES ? 'numDigits="1"' : 'numDigits="6"'));
       }
       // Brief calls: [NOTE: ...] goes to Temida's journal and into this call's brief, so Millie stops repeating what he corrected.
       if (brief) {
@@ -422,12 +489,11 @@ export default {
           ctx.waitUntil(Promise.all(n.notes.map((x) => saveNote(env, brief.slot, x))).catch((e) => console.log("note save failed:", String(e))));
         }
         if (toOwner)
-          reply = await runTags(reply, env.CONVOS, (q) =>
-            askClaude(env, "Answer Joshua's question in one or two short spoken sentences, plain text, no lists.", [{ role: "user", content: q }]).catch(() => "I don't know that one.")
-          );
+          reply = await runTags(reply, env.CONVOS, quick);
       }
       // Urgent: ring Joshua's cell from the Secretary number, with a heads-up text first so he knows why.
       // Quiet hours: an urgent inbound caller gets a message taken instead of a ring.
+      if (boss) reply = reply.replace("[TRANSFER]", "").trim();
       if (!goal && reply.includes("[TRANSFER]") && (await env.CONVOS.get("quiet"))) {
         const line = "Joshua isn't taking calls right now, but I've saved your message and he'll see it as soon as he's back. Goodbye.";
         history.push({ role: "assistant", content: line });
@@ -529,13 +595,14 @@ export default {
           console.log("summary failed:", String(e));
         }
       }
-      if (!outbound && history.length) ctx.waitUntil(note(env, params.From, history));
-      const meta = { kind: outbound ? "Call to" : "Call from", who: outbound ? params.To : params.From, at: Date.now(), line: said.slice(0, 140) };
+      const mine = !outbound && params.From === env.OWNER_PHONE; // his own call: he was there, so no note and no summary text
+      if (!outbound && !mine && history.length) ctx.waitUntil(note(env, params.From, history));
+      const meta = { kind: outbound ? "Call to" : "Call from", who: outbound ? params.To : params.From, at: Date.now(), line: said.slice(0, 140), hush: !!(await env.CONVOS.get(`brief:${params.CallSid}`)) };
       await env.CONVOS.delete(`brief:${params.CallSid}`);
       if (history.length) await env.CONVOS.put(`t:${params.CallSid}`, JSON.stringify(history), { expirationTtl: 86400 * 7, metadata: meta });
       if (said !== raw) show({ summary: said }); // short calls have no summary, the words are right there
       const link = history.length ? ` ${await transcriptUrl(env, url.origin, params.CallSid)}` : "";
-      await notify(env, said ? `${who}: ${said}${link}` : `Missed call from ${params.From}, nothing said.`);
+      if (!mine) await notify(env, said ? `${who}: ${said}${link}` : `Missed call from ${params.From}, nothing said.`);
       return new Response("ok");
     }
 

@@ -7,6 +7,18 @@ Each line ships on its own, tested and deployed.
 - [x] **Live calls app.** A Mac window that shows every call word by word (2026-12-15).
 
 
+- [x] **Cut in.** Type in the Mac app and Millie says it on the live call (2026-12-15).
+- [x] **Joshua's own calls.** Samantha, the weather, his messages and his list, locked behind a texted code (2026-12-15).
+
+## Next: the phone controls a computer
+
+Wants Joshua's decision first: which Mac, and how much it may do.
+
+- [ ] **Commands.** The Mac app is already connected, so it can take a short fixed list while it's open (open an app, play or pause, volume, lock the screen). No daemon, off until switched on in the app, every command logged in the window.
+- [ ] **Tasks.** Hand a spoken request to Claude Code on the M4, in one chosen folder. It reads the plan back and waits for a yes before it changes anything.
+- [ ] **Proof.** Always a fresh texted code, even when the carrier vouches for the number. Family and strangers never get this.
+- [ ] **Talk from the Mac.** A call button in the app that uses the microphone instead of a phone (Twilio Voice over WebRTC).
+
 ## Next
 
 - [ ] **Fun ideas.** Local events lookup so "what should we do tonight" gets real suggestions.

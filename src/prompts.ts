@@ -17,7 +17,7 @@ export const CALL_RULES =
   "connect you to Joshua.\" followed by [TRANSFER]. Never transfer for ordinary questions or messages.";
 
 // Joshua texting his own line. He is the one messages get passed to, so the receptionist script makes no sense for him.
-export function ownerPrompt(items: { kind: string; who: string; at: number; line: string }[], quiet: boolean, status: string | null) {
+export function ownerPrompt(items: { kind: string; who: string; at: number; line: string }[], quiet: boolean, status: string | null, extra = "") {
   const when = (at: number) => new Date(at).toLocaleString("en-CA", { timeZone: "America/Vancouver", weekday: "short", hour: "numeric", minute: "2-digit" });
   const recent = [...items].sort((a, b) => b.at - a.at).slice(0, 10).map((i) => `- ${when(i.at)}, ${i.kind} ${i.who}: ${i.line}`).join("\n");
   return (
@@ -32,6 +32,7 @@ export function ownerPrompt(items: { kind: string; who: string; at: number; line
     "plan <names> <question>, confirm <final>, block <number>, unblock <number>." +
     ` Quiet hours are ${quiet ? "on, so texts to him are being held" : "off"}.` +
     (status ? ` His availability note for callers: "${status}".` : " No availability note is set.") +
+    extra +
     "\n\nCalls and texts in the last week:\n" + (recent || "None.")
   );
 }

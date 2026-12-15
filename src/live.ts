@@ -16,6 +16,7 @@ export type LiveCall = {
   ended?: number;
   status?: string; // Twilio's word for how it ended: completed, no-answer, busy, failed, canceled
   summary?: string;
+  took?: number; // when Joshua last cut in from the app
   lines: LiveLine[];
 };
 export type LiveEvent = {
@@ -27,6 +28,7 @@ export type LiveEvent = {
   partial?: string; // the other side, still talking
   reply?: string; // Millie, control tags and all
   note?: string;
+  took?: boolean; // Joshua is cutting in, so a reply still being written is dropped
   end?: string;
   summary?: string;
 };
@@ -56,6 +58,7 @@ export function applyEvent(call: LiveCall | undefined, ev: LiveEvent, now: numbe
     c.state = "live";
     c.answered ??= now;
   }
+  if (ev.took) c.took = now;
   if (!c.private) {
     const add = (who: LiveLine["who"], text: string) => {
       const last = c.lines.at(-1);
@@ -101,6 +104,7 @@ export class LiveFeed {
       server.send(JSON.stringify({ type: "calls", calls }));
       return new Response(null, { status: 101, webSocket: client });
     }
+    if (req.method === "GET") return Response.json((await this.state.storage.get<LiveCall>(`call:${new URL(req.url).pathname.slice(1)}`)) ?? null);
     const ev = await req.json<LiveEvent>();
     const key = `call:${ev.sid}`;
     const old = await this.state.storage.get<LiveCall>(key);
@@ -154,7 +158,40 @@ export async function feed(env: Env, ev: LiveEvent): Promise<void> {
   }
 }
 
-// The app's key is derived from a trigger key, so it can watch calls but never place one.
+export async function liveCall(env: Env, sid: string): Promise<LiveCall | null> {
+  if (!env.LIVE) return null;
+  try {
+    return await (await feedStub(env.LIVE).fetch(`https://live/${sid}`)).json<LiveCall | null>();
+  } catch (e) {
+    console.log("live call failed:", String(e));
+    return null;
+  }
+}
+
+// What Joshua types in the app, said on the call right away: Twilio drops whatever it was doing and fetches /voice/say.
+export async function sayNow(req: Request, env: Env, origin: string): Promise<Response> {
+  const no = (status: number, error: string) => Response.json({ error }, { status });
+  if (!(await liveOk(req.headers.get("authorization") ?? "", env))) return no(401, "That key didn't work.");
+  const b = await req.json<{ sid?: string; text?: string }>().catch(() => ({}) as { sid?: string; text?: string });
+  const text = tidy(String(b.text ?? ""));
+  if (!text || text.length > 400) return no(400, "Keep it between 1 and 400 characters.");
+  const call = /^CA\w+$/.test(b.sid ?? "") ? await liveCall(env, b.sid!) : null;
+  if (!call || call.private || call.state !== "live") return no(409, "That call isn't live.");
+  const goal = call.dir === "out" ? await env.CONVOS.get(`goal0:${call.sid}`) : null;
+  if (call.dir === "out" && !goal) return no(409, "Millie lost track of this call's goal.");
+  await feed(env, { sid: call.sid, took: true });
+  const url = `${origin}/voice/say?text=${encodeURIComponent(text)}` + (goal ? `&goal=${encodeURIComponent(goal)}` : "");
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}/Calls/${call.sid}.json`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", authorization: "Basic " + btoa(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`) },
+    body: new URLSearchParams({ Url: url, Method: "POST" }),
+  });
+  if (res.ok) return Response.json({ ok: true });
+  console.log("say failed:", res.status, (await res.text()).slice(0, 200));
+  return no(502, "Twilio didn't take it. The call may have just ended.");
+}
+
+// The app's key is derived from a trigger key, so it can watch and speak on a live call but never place one.
 export async function liveOk(auth: string, env: Pick<Env, "TRIGGER_SECRET" | "MACHINE_TRIGGER">): Promise<boolean> {
   for (const k of [env.TRIGGER_SECRET, env.MACHINE_TRIGGER]) if (k && auth === `Bearer ${await transcriptSig(k, "live")}`) return true;
   return false;
