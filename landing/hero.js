@@ -90,6 +90,7 @@
         var band = d.cls === 'far' ? 24 : 13;
         var x = side ? 96 - band + rnd() * band - 4 : 2 + rnd() * band;
         var y = 4 + (slot + .15 + rnd() * .7) * (64 / slots);
+        if (few) y = i % 4 < 2 ? 8 + rnd() * 5 : 56 + rnd() * 12; // on a phone the words run edge to edge, so keys stay above and below
         var hot = d.cls !== 'far' && rnd() < .25;
         var t = layer.appendChild(el('span', 'tok' + (hot ? ' hot' : ''), words[(i * 7 + di * 5 + 2) % words.length]));
         t.style.cssText = 'left:' + x.toFixed(1) + '%;top:' + y.toFixed(1) + '%;--s:' + d.size + 'px;opacity:' + d.o + ';' +

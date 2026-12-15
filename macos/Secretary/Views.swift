@@ -10,6 +10,9 @@ extension Color {
     static let page = Color(nsColor: NSColor(name: nil) { look in
         look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(srgbRed: 0.09, green: 0.094, blue: 0.106, alpha: 1) : .white
     })
+    static let side = Color(nsColor: NSColor(name: nil) { look in
+        look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(srgbRed: 0.122, green: 0.129, blue: 0.145, alpha: 1) : NSColor(srgbRed: 0.945, green: 0.95, blue: 0.96, alpha: 1)
+    })
     static let bubble = Color(nsColor: NSColor(name: nil) { look in
         look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.11) : NSColor(srgbRed: 0.91, green: 0.92, blue: 0.94, alpha: 1)
     })
@@ -33,6 +36,7 @@ struct MainView: View {
                 }
             } }
             .background(Color.page)
+            .toolbarBackground(Color.page, for: .windowToolbar)
         }
     }
 }
@@ -56,6 +60,8 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(Color.side.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 6) {
                 Circle().fill(feed.link == .connected ? Color.green : Color.orange).frame(width: 7, height: 7)
@@ -94,7 +100,7 @@ struct Row: View {
                 .accessibilityLabel(call.inbound ? "Incoming" : "Outgoing")
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(call.number).fontWeight(.medium).monospacedDigit().lineLimit(1)
+                    Text(call.number).fontWeight(.medium).foregroundColor(Color(nsColor: .labelColor)).monospacedDigit().lineLimit(1)
                     Spacer(minLength: 4)
                     if call.isLive { LiveDot() } else {
                         Text(call.date.formatted(date: .omitted, time: .shortened)).font(.callout).foregroundStyle(.secondary)

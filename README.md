@@ -1,23 +1,27 @@
 <img src="icon.svg" width="80" height="80" alt="Secretary icon">
 
-![version](https://img.shields.io/badge/version-v10.0.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-v10.1.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
 A phone number that answers for you.
 
 Call or text **+1 604 262 1424**. Millie, an AI, picks up, says she's an AI, answers questions about Joshua's projects, and takes messages. Joshua gets every text and a one-line summary of every call.
+
+[secretary.jaybulb.com](https://secretary.jaybulb.com)
 
 ## Features
 
 - **Calls and texts.** A real voice, replies in about two seconds, answers in whatever language you use.
 - **Urgent calls ring through** to Joshua's cell. Text `quiet on` and they wait for one digest instead.
 - **Calls for Joshua.** Text `call 604-555-1234 ask about their hours` and Millie dials, works through hold music and menus, and sends back a transcript.
+- **Places an order he approved.** She says it the moment they pick up, repeats it if nobody heard, never goes over his limit, and tells him plainly if it didn't go through.
+- **Live in a Mac app.** Every word of a call as it's said, with the last seven days on the side.
 - **Remembers callers** for 30 days. Text `forget me` to erase it.
 - **Screens spam.** Spoofed caller IDs are turned away, and `block` works on any number.
 - **Free to run.** Gemini's free tier, Claude as an upgrade, Workers AI as a backup.
 
 ## How it works
 
-Twilio holds the number. A Cloudflare Worker (`src/index.ts`) decides what to say and keeps threads and transcripts in KV.
+Twilio holds the number. A Cloudflare Worker (`src/index.ts`) decides what to say and keeps threads and transcripts in KV. A Durable Object (`src/live.ts`) streams each call to the Mac app in `macos/`.
 
 <img src="docs/architecture.svg" width="600" alt="Architecture">
 
@@ -28,6 +32,7 @@ More: [usage](docs/USAGE.md), [brand](brand/BRAND.md), [privacy](docs/PRIVACY.md
 ```
 npm test
 npx wrangler deploy
+./macos/build.sh install   # the Mac app, macOS 13 or later
 ```
 
 Secrets (`npx wrangler secret put NAME`): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `TRIGGER_SECRET`, `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, optionally `ANTHROPIC_API_KEY`.

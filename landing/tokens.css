@@ -30,6 +30,8 @@
   --fg: #16181d;
   --sub: #5d636e;
   --accent: #0847c4;
+  --on-accent: #ffffff;
+  --bubble: #e7eaef;
 
   /* names hero.css reads */
   --text: var(--fg);
@@ -45,5 +47,7 @@
     --fg: #eef0f3;
     --sub: #9aa0ab;
     --accent: #6f9dff;
+    --on-accent: #0b1636;
+    --bubble: #2b2e35;
   }
 }

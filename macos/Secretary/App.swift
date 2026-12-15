@@ -4,6 +4,11 @@ import SwiftUI
 struct SecretaryApp: App {
     @StateObject private var feed = Feed()
 
+    init() {
+        // No wallpaper tint: in dark mode it turns the greys brown.
+        UserDefaults.standard.set(true, forKey: "AppleReduceDesktopTinting")
+    }
+
     var body: some Scene {
         Window("Secretary", id: "main") {
             MainView(feed: feed)
