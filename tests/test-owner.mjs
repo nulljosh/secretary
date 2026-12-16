@@ -325,3 +325,29 @@ test("a voicemail beep gets a short message, an order hangs up, and a phone menu
   await machine("machine_end_beep");
   assert.equal(r.redirects.at(-1), "completed");
 });
+
+test("a bigger job needs the call's code to plan, and the plan's own code to start", async (t) => {
+  const { tryGo, parseGo, hisAsk } = await import("../src/task.ts");
+  assert.equal(parseGo("GO 123456."), "123456");
+  assert.equal(parseGo("go to the store 123456"), null);
+  const job = { id: "1", text: "x", state: "waiting", at: 1000, code: "123456", misses: 0 };
+  assert.equal(tryGo(job, "123456", 2000).go, true);
+  assert.equal(tryGo(job, "123456", 2000).keep.code, undefined); // works once
+  assert.equal(tryGo(job, "123456", 1000 + 31 * 60_000).go, false);
+  assert.equal(tryGo({ ...job, state: "planning" }, "123456", 2000).go, false);
+  assert.equal(tryGo(undefined, "123456", 2000).go, false);
+  assert.equal(tryGo(job, "000000", 2000).keep.misses, 1);
+  assert.equal(tryGo({ ...job, misses: 2 }, "000000", 2000).keep, null);
+  assert.equal(hisAsk([{ role: "user", content: "Have Claude fix it" }, { role: "assistant", content: "Code?" }, { role: "user", content: "(He read back the right code. Now do what he asked before that.)" }]), "Have Claude fix it");
+  const r = await rig(["[TASK]", "[TASK]"]);
+  t.after(r.done);
+  const asks = [], feed = r.env.LIVE.get;
+  r.env.LIVE.get = () => ({ fetch: async (u, init) => (String(u).endsWith("/task") ? (asks.push(JSON.parse(init.body)), Response.json({ text: "Claude is looking into it." })) : feed().fetch(u, init)) });
+  let x = await r.hook("/voice", { StirVerstat: "TN-Validation-Passed-A" });
+  x = await r.hook(r.next(x), { SpeechResult: "Have Claude fix the readme" });
+  assert.match(x, /texted you a code/);
+  assert.equal(asks.length, 0);
+  x = await r.hook(r.next(x), { Digits: await codeFor(r.env, "CA1") });
+  assert.match(x, /looking into it/);
+  assert.deepEqual(asks, [{ text: "Have Claude fix the readme" }]); // his words, not the model's
+});

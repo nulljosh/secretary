@@ -9,13 +9,13 @@ Each line ships on its own, tested and deployed.
 - [x] **Joshua's own calls.** Samantha, the weather, his messages and his list, locked behind a texted code (2026-12-15).
 - [x] **No more stalling.** She answers while Twilio waits out the pause, on Samantha's model (2026-12-15).
 - [x] **Interrupting and goodbyes.** Talk over her and she stops; she stays until you say bye (2026-12-15).
+- [x] **Tasks.** Ask by phone, get Claude's plan by text, start it with a code (2026-12-15).
 - [x] **Calendar.** Joshua texts `calendar <link>` once; callers hear busy or nothing booked, never what it is (2026-12-15).
 - [x] **Voicemail.** When she calls out and hears the beep she leaves a short message, or hangs up if it was an order (2026-12-15).
 - [x] **The phone works the Mac.** Apps, sites, volume, music and the screen, from a short list, behind a fresh code (2026-12-15).
 
 ## Next: more of the Mac by phone
 
-- [ ] **Tasks.** Hand a spoken request to Claude Code on the M4, in one chosen folder. It reads the plan back and waits for a yes before it changes anything.
 - [ ] **Samantha's own tools.** Notes, reminders and finding files, through Turing, with the same code.
 - [ ] **Typing and clicking.** Needs the app signed with the Developer ID first, or macOS forgets its Accessibility permission on every build.
 - [ ] **Talk from the Mac.** A call button in the app that uses the microphone instead of a phone (Twilio Voice over WebRTC).

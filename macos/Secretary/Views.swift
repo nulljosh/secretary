@@ -67,6 +67,18 @@ struct Sidebar: View {
                 Toggle(isOn: $feed.lends) { Text("Millie can use this Mac").font(.callout).frame(maxWidth: .infinity, alignment: .leading) }
                     .toggleStyle(.switch).controlSize(.mini)
                     .help("When you ask on the phone and read back a code, she can open and close apps, open a site, change the volume, play music or turn the screen off. Nothing else.")
+                if feed.lends {
+                    HStack(spacing: 6) {
+                        Text("Claude works in").font(.callout)
+                        Spacer()
+                        Menu(feed.folder.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Nowhere") {
+                            Button("Choose a Folder…", action: pick)
+                            if feed.folder != nil { Button("Nowhere") { feed.folder = nil } }
+                        }
+                        .menuStyle(.borderlessButton).fixedSize().controlSize(.small)
+                    }
+                    .help("Ask on the phone for something bigger and Claude plans it here. It only changes files in this folder, and only after you text back the code that comes with the plan.")
+                }
                 HStack(spacing: 6) {
                     Circle().fill(feed.link == .connected ? Color.green : Color.orange).frame(width: 7, height: 7)
                     Text(status).font(.callout).foregroundStyle(.secondary)
@@ -75,6 +87,14 @@ struct Sidebar: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
+    }
+
+    private func pick() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "Let Claude Work Here"
+        if panel.runModal() == .OK, let url = panel.url { feed.folder = url.path }
     }
 
     private var status: String {

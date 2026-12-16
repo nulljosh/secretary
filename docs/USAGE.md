@@ -58,7 +58,13 @@ Or just ask Claude Code: "have Secretary call Telus and get my bill down".
 2. Call 604 262 1424 from your phone and ask: "open my email", "close Safari", "look up sushi near me", "go to jaybulb dot com", "volume to 30", "pause the music", "turn the screen off", "what's open?".
 3. She texts you a code. Read it back once and the rest of that call is open.
 
-That's the whole list. She can't type, click, read the screen or run commands, the app has to be open, and everything she does shows up in the call's transcript.
+She can't type, click, read the screen or run commands, the app has to be open, and everything she does shows up in the call's transcript.
+
+**Bigger jobs:** in the app, pick a folder next to "Claude works in". Then say "have Claude fix the typo in the readme". The plan arrives as a text. Reply `GO` and its code to start, and you get a text when it's done. It edits files in that folder only. Committing is up to you.
+
+## Connect your calendar
+
+Text `calendar` and your calendar's subscribe link (iCloud, Google or Outlook). Callers hear "busy" or "nothing booked". `calendar off` forgets it.
 
 ## What it costs
 

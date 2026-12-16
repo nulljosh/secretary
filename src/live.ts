@@ -1,5 +1,6 @@
 import type { Env } from "./index.ts";
-import { steer } from "./outbound.ts";
+import { sendSms, steer } from "./outbound.ts";
+import { newCode, planText, tryGo, type Job } from "./task.ts";
 import { cleanTranscript, transcriptSig } from "./transcript.ts";
 
 // The live feed behind the Mac app: the Worker posts what happens on a call, and every open app hears it at once.
@@ -90,8 +91,10 @@ export function partialFor(call: LiveCall | undefined, text: string): string | n
 export class LiveFeed {
   state: DurableObjectState;
   asked = new Map<string, (text: string) => void>(); // things a Mac is doing right now, by id
-  constructor(state: DurableObjectState) {
+  env: Env;
+  constructor(state: DurableObjectState, env: Env) {
     this.state = state;
+    this.env = env;
     state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
@@ -107,6 +110,8 @@ export class LiveFeed {
       return new Response(null, { status: 101, webSocket: client });
     }
     if (req.method === "GET") return Response.json((await this.state.storage.get<LiveCall>(`call:${new URL(req.url).pathname.slice(1)}`)) ?? null);
+    if (new URL(req.url).pathname === "/task") return Response.json({ text: await this.plan((await req.json<{ text: string }>()).text) });
+    if (new URL(req.url).pathname === "/go") return Response.json({ text: await this.go((await req.json<{ code: string }>()).code) });
     if (new URL(req.url).pathname === "/do") return Response.json({ text: await this.onMac(await req.json()) });
     const ev = await req.json<LiveEvent>();
     const key = `call:${ev.sid}`;
@@ -125,10 +130,11 @@ export class LiveFeed {
   }
 
   // Hands one action to the Mac whose owner switched that on, and waits for its word back (src/desk.ts has the rules).
-  async onMac(ask: { action: string; what: string }): Promise<string> {
-    const mac = this.state.getWebSockets().filter((ws) => (ws.deserializeAttachment() as { mac?: string } | null)?.mac).at(-1);
-    if (!mac) return "Your Mac isn't listening. The Secretary app has to be open on it, with Millie allowed to use it.";
-    const id = crypto.randomUUID();
+  async onMac(ask: { action: string; what: string }, id: string = crypto.randomUUID()): Promise<string> {
+    const job = ask.action === "task" || ask.action === "go";
+    const macs = this.state.getWebSockets().filter((ws) => (ws.deserializeAttachment() as { mac?: string } | null)?.mac);
+    const mac = macs.filter((ws) => !job || (ws.deserializeAttachment() as { tasks?: boolean }).tasks).at(-1);
+    if (!mac) return macs.length ? "Pick a folder for Claude in the Secretary app first." : "Your Mac isn't listening. The Secretary app has to be open on it, with Millie allowed to use it.";
     let timer: ReturnType<typeof setTimeout> | undefined;
     const done = new Promise<string>((r) => {
       this.asked.set(id, r);
@@ -141,11 +147,44 @@ export class LiveFeed {
     return text;
   }
 
+  // A bigger job (src/task.ts): plan it now, do it only when the code from the plan's text comes back.
+  async plan(text: string): Promise<string> {
+    const old = await this.state.storage.get<Job>("job");
+    if (old && old.state !== "waiting" && Date.now() - old.at < 16 * 60_000) return "Claude is still on the last one.";
+    const job: Job = { id: crypto.randomUUID(), text, state: "planning", at: Date.now(), misses: 0 };
+    await this.state.storage.put("job", job);
+    const said = await this.onMac({ action: "task", what: text }, job.id);
+    if (!said.startsWith("Claude is looking")) await this.state.storage.delete("job");
+    return said;
+  }
+  async go(code: string): Promise<string> {
+    const r = tryGo(await this.state.storage.get<Job>("job"), code, Date.now());
+    if (r.keep) await this.state.storage.put("job", r.keep);
+    else await this.state.storage.delete("job");
+    if (!r.go) return r.say;
+    const said = await this.onMac({ action: "go", what: "" }, r.keep!.id);
+    if (!said.startsWith("Started")) await this.state.storage.delete("job");
+    return said;
+  }
+  async heardBack(m: { type?: string; id?: string; text?: string }) {
+    const job = await this.state.storage.get<Job>("job"), text = String(m.text ?? "").trim();
+    if (!job || job.id !== m.id) return;
+    if (m.type === "plan" && job.state === "planning") {
+      const waiting: Job = { ...job, state: "waiting", at: Date.now(), code: newCode() };
+      await this.state.storage.put("job", waiting);
+      await sendSms(this.env, this.env.OWNER_PHONE, planText(waiting, text));
+    } else if (m.type === "done" && job.state !== "waiting") {
+      await this.state.storage.delete("job");
+      await sendSms(this.env, this.env.OWNER_PHONE, `"${job.text.slice(0, 60)}": ${text.slice(0, 700)}`);
+    }
+  }
+
   // What an app sends: that its Mac may be used (or no longer), or how something went.
-  webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     try {
-      const m = JSON.parse(String(raw)) as { type?: string; mac?: string; id?: string; text?: string };
-      if (m.type === "ready") ws.serializeAttachment({ mac: String(m.mac ?? "").slice(0, 60) });
+      const m = JSON.parse(String(raw)) as { type?: string; mac?: string; tasks?: string; id?: string; text?: string };
+      if (m.type === "ready") ws.serializeAttachment({ mac: String(m.mac ?? "").slice(0, 60), tasks: !!m.mac && m.tasks === "yes" });
+      if (m.type === "plan" || m.type === "done") await this.heardBack(m);
       if (m.type === "did" && m.id) this.asked.get(m.id)?.(tidy(String(m.text ?? "")).slice(0, 240) || "Done.");
     } catch {
       // not one of ours

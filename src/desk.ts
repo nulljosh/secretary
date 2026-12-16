@@ -16,7 +16,7 @@ export const DESK_RULES =
   "open (an app, his word for it, like mail, email or browser), close (an app), web (a site he names, or what to search for), " +
   "volume (a number from 0 to 100, up, down, mute or unmute), play (play, pause, next or previous), screen off, what's open. " +
   "Like [MAC: open | email] or [MAC: web | sushi near me] or [MAC: what's open]. Use his own words after the bar and add none. " +
-  "One thing at a time. If he wants anything else on the Mac, like typing, clicking or reading his email out, say you can't do that yet.";
+  "One thing at a time. If he wants you to type, click or read his email out, say you can't do that yet.";
 
 export const wantsMac = (reply: string) => /\[\s*MAC\b/i.test(reply) || /\bMAC:/.test(reply);
 

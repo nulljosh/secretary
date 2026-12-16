@@ -79,7 +79,11 @@ final class Feed: ObservableObject {
     @Published var selection: String?
     /// Whether Millie may use this Mac when Joshua asks on the phone. Off until it's switched on here.
     @Published var lends = UserDefaults.standard.bool(forKey: "lends") {
-        didSet { UserDefaults.standard.set(lends, forKey: "lends"); tell(["type": "ready", "mac": lends ? Desk.name : ""]) }
+        didSet { UserDefaults.standard.set(lends, forKey: "lends"); ready() }
+    }
+    /// The one folder Claude may work in when he asks for something bigger. None until it's picked here.
+    @Published var folder = UserDefaults.standard.string(forKey: "folder") {
+        didSet { UserDefaults.standard.set(folder, forKey: "folder"); ready() }
     }
     private var socket: URLSessionWebSocketTask?
 
@@ -175,6 +179,8 @@ final class Feed: ObservableObject {
         return false
     }
 
+    private func ready() { tell(["type": "ready", "mac": lends ? Desk.name : "", "tasks": Helper.ready ? "yes" : "no"]) }
+
     private func tell(_ message: [String: String]) {
         guard let socket, let data = try? JSONEncoder().encode(message), let text = String(data: data, encoding: .utf8) else { return }
         Task { try? await socket.send(.string(text)) }
@@ -185,7 +191,7 @@ final class Feed: ObservableObject {
         switch m.type {
         case "calls":
             link = .connected
-            if lends { tell(["type": "ready", "mac": Desk.name]) }
+            if lends { ready() }
             calls = (m.calls ?? []).sorted { $0.at > $1.at }
             if selected == nil { selection = live.first?.sid ?? calls.first?.sid }
         case "call":
@@ -199,6 +205,11 @@ final class Feed: ObservableObject {
             }
         case "do":
             guard lends, let id = m.id, let action = m.action else { return }
+            if action == "task" || action == "go" {
+                let said = Helper.start(action, id: id, text: m.text ?? "") { [weak self] in self?.tell($0) }
+                tell(["type": "did", "id": id, "text": said])
+                return
+            }
             Task { tell(["type": "did", "id": id, "text": await Desk.run(action, m.text ?? "")]) }
         case "partial":
             if let sid = m.sid { partials[sid] = m.text }

@@ -29,6 +29,7 @@ import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyer
 import { askClaude, inboundPrompt, quickAnswer, timed } from "./ai.ts";
 import { attested, codeFor, passFor, runOwnerTags, savesSomething, spokenDigits, TRIES } from "./owner.ts";
 import { deskPass, macAsk, useMac, wantsMac } from "./desk.ts";
+import { goTask, hisAsk, parseGo, startTask, wantsTask } from "./task.ts";
 import { nameFor, ownerPlanCommand, recordAnswer } from "./plan.ts";
 import { dial, startOutboundCall, transcriptUrl, sendSms, sendOutboundSms, notify, setQuiet, loadHistory, saveHistory, steer, VOICEMAIL } from "./outbound.ts";
 import { feed, liveCall, openFeed, sayNow, type LiveEvent } from "./live.ts";
@@ -271,6 +272,8 @@ export default {
         await sendSms(env, env.OWNER_PHONE, `Secretary code ${code}. Text it back within 10 minutes to let Millie call with your case brief. Didn't ask? Ignore this.`);
         return twiml("");
       }
+      const go = from === env.OWNER_PHONE && parseGo(body);
+      if (go) return twiml(`<Message>${xmlEscape(await goTask(env, go))}</Message>`);
       const code = from === env.OWNER_PHONE && isCode(body);
       if (code) return twiml(`<Message>${xmlEscape(await briefCall(env, url.origin, code))}</Message>`);
       const cmd = from === env.OWNER_PHONE && parseOwnerCommand(body);
@@ -438,6 +441,11 @@ export default {
           reply = await timed("mac", useMac(env, ask));
           show({ note: `On the Mac: ${[ask.action, ask.what].filter(Boolean).join(" ")}` });
         }
+      }
+      if (boss && wantsTask(reply)) {
+        const ask = hisAsk(history);
+        reply = !desk ? "[UNLOCK]" : ask ? await timed("task", startTask(env, ask)) : "What should Claude do?";
+        if (desk && ask) show({ note: "Asked Claude for a plan" });
       }
       if (boss && reply !== "[UNLOCK]" && savesSomething(reply)) reply = await runOwnerTags(reply, env.CONVOS, quick);
       // Joshua cut in from the app while this was being written: Twilio has moved on, so it was never said.
