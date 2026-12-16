@@ -5,7 +5,7 @@ The phone rings over four paintings. Then 27 more museum pieces (Cleveland Museu
 full screen, one a beat, then two, then three, and again inside the handset, until it's answered: our logo, and Millie's voice.
 Every picture is brought to the same overall brightness and no beat has more than three, so the flashing is never light to dark.
 
-Needs ffmpeg, numpy and Pillow, and a Mac for the title face (Charter).
+The type is the landing page's own (landing/fonts). Needs ffmpeg, numpy and Pillow.
 Usage: tools/film/build.py [--out film.mp4]"""
 import argparse, math, os, re, subprocess, tempfile
 from multiprocessing import Pool
@@ -17,8 +17,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); LANDING = os.path.join(HERE, 
 W, H, FPS, BEAT, PICKUP, LONG = 1920, 1080, 24, .5, 36, 28.5
 WHITE, NAVY, TOP, LOW = (255, 255, 255), (8, 19, 48), (58, 110, 224), (8, 71, 196)
 ease = lambda t: (lambda t: t * t * (3 - 2 * t))(max(0.0, min(1.0, t)))
-charter = lambda s: next(f for f in (ImageFont.truetype("/System/Library/Fonts/Supplemental/Charter.ttc", s, index=i) for i in range(8)) if f.getname()[1] == "Black Italic")
-mono = lambda s: ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", s, index=1)
+bold = lambda s: ImageFont.truetype(os.path.join(LANDING, "fonts", "TreeSansDisplay-Bold.woff2"), s)
+small = lambda s: ImageFont.truetype(os.path.join(LANDING, "fonts", "TreeSans-SemiBold.woff2"), s)
 
 TITLES = ["It’s ringing.", "You’re asleep.", "You’re busy.", "You’re out."]
 SAID = [(0, 2.1, "Hi, you’ve reached Joshua’s line."), (2.26, 4.35, "I’m Millie, his AI assistant."), (4.56, 5.6, "How can I help?")]
@@ -29,7 +29,7 @@ turn, b = iter(flash[:27]), 12.0
 for each, count in ((1, 6), (.5, 12), (1 / 3, 9)):
     for _ in range(count): SHOTS.append((b, each, next(turn), None, False)); b += each
 # Inside the handset, the pieces with the most colour.
-turn = iter([125249, 127571, 169298, 314488, 122158, 102578, 118792, 146878, 162397, 155783, 128394, 74228, 155860, 84370, 125249, 127571, 314488, 169298])
+turn = iter([117602, 169298, 84371, 135310, 124971, 125234, 79235, 164627, 142659, 125249, 168002, 169298, 155865, 115067, 117602, 84371, 124971, 135310])
 for each, count in ((1, 3), (.5, 6), (1 / 3, 9)):
     for _ in range(count): SHOTS.append((b, each, next(turn), None, True)); b += each
 SHOTS.append((PICKUP, (LONG - PICKUP * BEAT) / BEAT, None, None, False))
@@ -61,19 +61,14 @@ def handset(size):
 def picture(a, even):
     """A museum piece, a little cooler than it hangs. even: how far to bring it to the film's brightness, all the way where the cuts are quick."""
     v = np.asarray(Image.open(os.path.join(HERE, "art", "%d.jpg" % a)).convert("RGB"), np.float32) / 255
-    light = lambda: float((v @ np.float32([.3, .59, .11])).mean()); goal = .44 * even + light() * (1 - even)
+    light = lambda: float((v @ np.float32([.3, .59, .11])).mean()); goal = .5 * even + light() * (1 - even)
     for _ in range(3): v = np.clip(v, 1e-4, 1) ** (math.log(goal) / math.log(light()))
-    return Image.fromarray((np.clip(v * np.float32([.97, 1, 1.05]), 0, 1) * 255).astype(np.uint8))
+    grey = (v @ np.float32([.3, .59, .11]))[..., None]; v = grey + (v - grey) * 1.12  # a little more colour than the museum's scans
+    return Image.fromarray((np.clip(v * np.float32([.98, 1, 1.03]), 0, 1) * 255).astype(np.uint8))
 
 
-def words(text, size, y):
-    m = Image.new("L", (W, H), 0); ImageDraw.Draw(m).text((W // 2, y), text, font=charter(size), fill=255, anchor="ms"); return m
-
-
-def spaced(text, size, y, gap):
-    m = Image.new("L", (W, H), 0); d = ImageDraw.Draw(m); f = mono(size); x = (W - sum(d.textlength(c, font=f) + gap for c in text) + gap) / 2
-    for c in text: d.text((x, y), c, font=f, fill=255, anchor="ls"); x += d.textlength(c, font=f) + gap
-    return m
+def words(text, size, y, face=bold):
+    m = Image.new("L", (W, H), 0); ImageDraw.Draw(m).text((W // 2, y), text, font=face(size), fill=255, anchor="ms"); return m
 
 
 def over(im, mask, a, ink=WHITE, shade=0):
@@ -94,16 +89,16 @@ def shoot(job):
     grain = [np.asarray(Image.fromarray(rng.integers(0, 256, (H, W), dtype=np.uint8)).filter(ImageFilter.GaussianBlur(.6)), np.float32) for _ in range(4)]
     grain = [((g - g.mean()) / g.std() * 1.7)[..., None] for g in grain]
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (W, H), "-r", str(FPS), "-i", "-", "-c:v", "libx264rgb", "-preset", "ultrafast", "-qp", "0", path], stdin=subprocess.PIPE)
-    if a: im = picture(a, 0 if inside else 1 if beats < 1 else .5)
-    if title: mask = words(title, 168, H // 2 + 56)
+    if a: im = picture(a, 0 if inside else 1 if beats < .5 else .6 if beats < 1 else .35)
+    if title: mask = words(title, 196, H // 2 + 68)
     if inside:
         size = 860; shape = Image.new("L", (W, H), 0); shape.paste(handset(size), ((W - size) // 2, (H - size) // 2))
         shade = Image.new("L", (W, H), 0); shade.paste(shape.point(lambda q: q * 60 // 255), (0, 20)); shade = shade.filter(ImageFilter.GaussianBlur(26))
         page = Image.composite(Image.new("RGB", (W, H), (60, 84, 140)), Image.new("RGB", (W, H), (236, 242, 252)), shade)
     if not a:
         blue = np.linspace(0, 1, H)[:, None, None]; blue = Image.fromarray((np.broadcast_to(np.float32(TOP) * (1 - blue) + np.float32(LOW) * blue, (H, W, 3))).astype(np.uint8))
-        big, lines = handset(860), [(s, e, words(t, 92, 880)) for s, e, t in SAID]
-        name, under, foot = words("Secretary", 230, 690), spaced("EVERY CALL, ANSWERED", 34, 790, 7), spaced("+1 604 262 1424    SECRETARY.JAYBULB.COM", 30, 985, 4)
+        big, lines = handset(860), [(s, e, words(t, 88, 880)) for s, e, t in SAID]
+        name, under, foot = words("Secretary", 250, 690), words("Every call, answered.", 56, 800, small), words("+1 604 262 1424      secretary.jaybulb.com", 36, 985, small)
     for i in range(n):
         t, p = i / FPS, i / max(1, n - 1)
         if a and inside: v = Image.composite(move(im, .915), page, shape)
@@ -128,7 +123,7 @@ def shoot(job):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--out", default=os.path.join(LANDING, "ad.mp4")); out = ap.parse_args().out
-    for p in art.TITLED + art.FLASH: art.fetch(*p)
+    for p in art.TITLED + art.FLASH + art.INSIDE: art.fetch(*p)
     with tempfile.TemporaryDirectory() as tmp:
         with Pool(3) as pool: parts = pool.map(shoot, [(k, "%s/%02d.mkv" % (tmp, k)) for k in range(len(SHOTS))], 1)
         open(tmp + "/list", "w").write("".join("file '%s'\n" % p for p in parts))

@@ -1,6 +1,6 @@
 <img src="icon.svg" width="80" height="80" alt="Secretary icon">
 
-![version](https://img.shields.io/badge/version-v12.0.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-v12.0.1-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
 A phone number that answers for you.
 
