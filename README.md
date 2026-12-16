@@ -1,6 +1,6 @@
 <img src="icon.svg" width="80" height="80" alt="Secretary icon">
 
-![version](https://img.shields.io/badge/version-v11.0.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-v11.1.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
 A phone number that answers for you.
 
@@ -13,6 +13,7 @@ Call or text **+1 604 262 1424**. Millie, an AI, picks up, says she's an AI, ans
 - **Calls and texts.** A real voice, replies in about two seconds, answers in whatever language you use.
 - **Urgent calls ring through** to Joshua's cell. Text `quiet on` and they wait for one digest instead.
 - **Calls for Joshua.** Text `call 604-555-1234 ask about their hours` and Millie dials, works through hold music and menus, and sends back a transcript.
+- **Knows a voicemail.** She leaves a short message after the beep, without saying why she called, and never leaves an order on a machine.
 - **Places an order he approved.** She says it the moment they pick up, repeats it if nobody heard, never goes over his limit, and tells him plainly if it didn't go through.
 - **Live in a Mac app.** Every word of a call as it's said, with the last seven days on the side. Type a line and Millie cuts in and says it.
 - **Easy to interrupt.** Talk over her and she stops and answers that. She stays on until you say goodbye, or a few seconds after she does.

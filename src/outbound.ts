@@ -15,6 +15,10 @@ export async function dial(env: Env, origin: string, to: string, goal: string, h
     From: env.TWILIO_PHONE_NUMBER,
     Url: voiceUrl,
     StatusCallback: `${origin}/voice/status`,
+    // Twilio listens for a voicemail beep while she talks, so a person never waits on it. See /voice/machine.
+    MachineDetection: "DetectMessageEnd",
+    AsyncAmd: "true",
+    AsyncAmdStatusCallback: `${origin}/voice/machine`,
     TimeLimit: "2700", // 45 minutes covers a long hold, and caps the hold loop's cost
   });
 
@@ -40,6 +44,17 @@ export async function dial(env: Env, origin: string, to: string, goal: string, h
   }
   return { res, data };
 }
+
+// Changes a call that's under way: a new page to read from, or hang up.
+export const steer = (env: Env, sid: string, change: Record<string, string>) =>
+  fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}/Calls/${sid}.json`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", authorization: "Basic " + btoa(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`) },
+    body: new URLSearchParams(change),
+  });
+
+// Left after the beep. It never says why she's calling, because anyone could play it back.
+export const VOICEMAIL = "Hi, this is Millie, an AI assistant calling for Joshua Trommel. Please call or text him back at this number, 604 262 1424. Thank you, goodbye.";
 
 // TRIGGER_SECRET, or a second machine's own key (MACHINE_TRIGGER), so a new Mac never needs the main secret rotated.
 export const triggerOk = (auth: string, env: Pick<Env, "TRIGGER_SECRET" | "MACHINE_TRIGGER">) =>

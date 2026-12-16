@@ -29,7 +29,7 @@ import { askClaude, inboundPrompt, quickAnswer, timed } from "./ai.ts";
 import { attested, codeFor, passFor, runOwnerTags, savesSomething, spokenDigits, TRIES } from "./owner.ts";
 import { deskPass, macAsk, useMac, wantsMac } from "./desk.ts";
 import { nameFor, ownerPlanCommand, recordAnswer } from "./plan.ts";
-import { dial, startOutboundCall, transcriptUrl, sendSms, sendOutboundSms, notify, setQuiet, loadHistory, saveHistory } from "./outbound.ts";
+import { dial, startOutboundCall, transcriptUrl, sendSms, sendOutboundSms, notify, setQuiet, loadHistory, saveHistory, steer, VOICEMAIL } from "./outbound.ts";
 import { feed, liveCall, openFeed, sayNow, type LiveEvent } from "./live.ts";
 export { parsePortfolio } from "./ai.ts";
 export { LiveFeed } from "./live.ts";
@@ -214,6 +214,19 @@ export default {
       if (open || !boss || !url.searchParams.get("code"))
         ctx.waitUntil(headStart(env, { origin: url.origin, sid: params.CallSid, from: params.From, to: params.To, goal, boss, open, again: goal && url.searchParams.get("again"), said }));
       return new Response(null, { status: 204 });
+    }
+
+    // A voicemail answered Millie's call. Only a real beep counts: phone menus and hold music sound like machines too, and
+    // she's meant to work through those. An order is never left on a machine, so she just hangs up.
+    if (url.pathname === "/voice/machine") {
+      const goal = params.AnsweredBy === "machine_end_beep" && (await env.CONVOS.get(`goal0:${params.CallSid}`));
+      if (!goal) return new Response("ok");
+      const order = isApprovedOrder(goal);
+      await env.CONVOS.put(`vm:${params.CallSid}`, order ? "Voicemail, so nothing was ordered." : "Got their voicemail, left a message to call back.", { expirationTtl: 3600 });
+      show({ note: "Voicemail", took: true });
+      const r = await steer(env, params.CallSid, order ? { Status: "completed" } : { Url: `${url.origin}/voice/say?text=${encodeURIComponent(VOICEMAIL)}&goal=${encodeURIComponent(goal)}`, Method: "POST" });
+      if (!r.ok) console.log("voicemail failed:", r.status);
+      return new Response("ok");
     }
 
     // The number is public, so cap each stranger per day: a spammer can't run up Joshua's Twilio bill.
@@ -537,7 +550,7 @@ export default {
       const outbound = params.Direction?.startsWith("outbound");
       // Outbound: report against the goal from the whole dialogue. Inbound: long calls become one line.
       const goal = outbound && ((await env.CONVOS.get(`goal:${params.CallSid}`)) ?? (await env.CONVOS.get(`goal0:${params.CallSid}`)));
-      const silent = goal && history.length ? noReplySummary(history) : null;
+      const silent = goal ? (await env.CONVOS.get(`vm:${params.CallSid}`)) ?? (history.length ? noReplySummary(history) : null) : null;
       if (silent) said = silent;
       else if (goal && history.length) {
         const lines = cleanTranscript(history);

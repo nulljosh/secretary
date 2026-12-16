@@ -1,4 +1,5 @@
 import type { Env } from "./index.ts";
+import { steer } from "./outbound.ts";
 import { cleanTranscript, transcriptSig } from "./transcript.ts";
 
 // The live feed behind the Mac app: the Worker posts what happens on a call, and every open app hears it at once.
@@ -211,11 +212,7 @@ export async function sayNow(req: Request, env: Env, origin: string): Promise<Re
   if (call.dir === "out" && !goal) return no(409, "Millie lost track of this call's goal.");
   await feed(env, { sid: call.sid, took: true });
   const url = `${origin}/voice/say?text=${encodeURIComponent(text)}` + (goal ? `&goal=${encodeURIComponent(goal)}` : "");
-  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}/Calls/${call.sid}.json`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", authorization: "Basic " + btoa(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`) },
-    body: new URLSearchParams({ Url: url, Method: "POST" }),
-  });
+  const res = await steer(env, call.sid, { Url: url, Method: "POST" });
   if (res.ok) return Response.json({ ok: true });
   console.log("say failed:", res.status, (await res.text()).slice(0, 200));
   return no(502, "Twilio didn't take it. The call may have just ended.");

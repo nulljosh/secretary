@@ -33,7 +33,7 @@ async function rig(replies) {
   globalThis.fetch = async (u, init) => {
     u = String(u);
     if (u.includes("/Messages.json")) return texts.push(init.body.get("Body")), Response.json({});
-    if (u.includes("/Calls/")) return redirects.push(init.body.get("Url")), Response.json({});
+    if (u.includes("/Calls/")) return redirects.push(init.body.get("Url") ?? init.body.get("Status")), Response.json({});
     if (u.includes("/api/ask")) return Response.json({ answer: "About 239,000 miles." });
     throw new Error("no network: " + u);
   };
@@ -304,4 +304,24 @@ test("using the Mac takes a code on that very call, even from a vouched for numb
   assert.equal(asks.length, 2); // once proven, the rest of the call is open
   assert.equal(r.texts.length, 1);
   assert.ok(r.calls.get("CA1").lines.some((l) => l.who === "note" && l.text === "On the Mac: open email"));
+});
+
+test("a voicemail beep gets a short message, an order hangs up, and a phone menu is left alone", async (t) => {
+  const r = await rig([]);
+  t.after(r.done);
+  const machine = (AnsweredBy) => r.hook("/voice/machine", { AnsweredBy });
+  r.kv.set("goal0:CA1", "get the phone bill under $85");
+  for (const x of ["machine_end_silence", "machine_end_other", "human", "fax", "unknown"]) await machine(x);
+  assert.equal(r.redirects.length, 0);
+  await machine("machine_end_beep");
+  const u = new URL(r.redirects[0]);
+  assert.doesNotMatch(u.searchParams.get("text"), /bill|85/); // why she's calling stays off the machine
+  const x = await r.hook(u.pathname + u.search, { From: "+16045550111", To: "+16045550163" });
+  assert.match(x, /call or text him back/);
+  assert.match(x, /<Hangup\/>/);
+  await r.hook("/voice/status", { From: "+16045550111", To: "+16045550163", Direction: "outbound-api", CallStatus: "completed" });
+  assert.match(r.texts.at(-1), /^To 604 555 0163: Got their voicemail/);
+  r.kv.set("goal0:CA1", "APPROVED ORDER: one roll, up to $20");
+  await machine("machine_end_beep");
+  assert.equal(r.redirects.at(-1), "completed");
 });
