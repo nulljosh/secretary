@@ -1,4 +1,5 @@
 import type { Env } from "./index.ts";
+import { calendarCommand } from "./calendar.ts";
 import { sendSms, notify, loadHistory, saveHistory, ownerReply } from "./outbound.ts";
 import { parseReply, parseStatus, applyStatus, contacts, whoIs } from "./screen.ts";
 
@@ -90,5 +91,5 @@ export async function ownerPlanCommand(env: Env, body: string): Promise<string |
   const r = parseReply(body);
   if (r) return ownerReply(env, r);
   const st = parseStatus(body);
-  return st ? applyStatus(env.CONVOS, st) : null;
+  return st ? applyStatus(env.CONVOS, st) : calendarCommand(env, body);
 }

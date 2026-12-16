@@ -1,4 +1,5 @@
 import type { Env } from "./index.ts";
+import { calendarFor } from "./calendar.ts";
 import { recall } from "./memory.ts";
 import { remembered } from "./extras.ts";
 import { ASK_RULES, LIST_RULES, listText, ownerCallPrompt, type Week } from "./owner.ts";
@@ -43,18 +44,19 @@ const lastWeek = async (env: Env) => (await env.CONVOS.list<Week>({ prefix: "t:"
 // Joshua on the phone. open: the call is proven to be him, so his list and messages go in.
 export async function ownerCall(env: Env, open: boolean): Promise<string> {
   if (!open) return ownerCallPrompt(false);
-  const [week, list] = await Promise.all([lastWeek(env), remembered(env.CONVOS)]);
-  return ownerCallPrompt(true, week.filter((w) => !w.hush), list); // case calls stay out: the live feed shows this call's words
+  const [week, list, cal] = await Promise.all([lastWeek(env), remembered(env.CONVOS), calendarFor(env, true)]);
+  return ownerCallPrompt(true, week.filter((w) => !w.hush), list) + cal; // case calls stay out: the live feed shows this call's words
 }
 
 export async function inboundPrompt(env: Env, spoken: boolean, from = "") {
   if (!spoken && from === env.OWNER_PHONE) {
-    const [week, quiet, note, list] = await Promise.all([lastWeek(env), env.CONVOS.get("quiet"), env.CONVOS.get("status"), remembered(env.CONVOS)]);
-    return ownerPrompt(week, !!quiet, note, ASK_RULES + LIST_RULES + listText(list));
+    const [week, quiet, note, list, cal] = await Promise.all([lastWeek(env), env.CONVOS.get("quiet"), env.CONVOS.get("status"), remembered(env.CONVOS), calendarFor(env, true)]);
+    return ownerPrompt(week, !!quiet, note, ASK_RULES + LIST_RULES + listText(list) + cal);
   }
   let base = SYSTEM_PROMPT + (spoken ? CALL_RULES : TEXT_RULES) + (FAMILY[whoIs(env, from) ?? ""] ?? "") + (from ? await recall(env.CONVOS, from) : "");
   const status = await env.CONVOS.get("status");
   if (status) base += ` Joshua's own note on his availability: "${status}". Use it when someone asks if he's free or wants to make plans, and still pass the request on.`;
+  base += (await calendarFor(env)) + "\n\n";
   const list = await portfolio(env);
   if (!list) return base;
   return (

@@ -23,6 +23,7 @@ import { PICKED_UP, transcriptSig, renderTranscript, cleanTranscript, renderInbo
 import { isForget, forget, note } from "./memory.ts";
 import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
 import { isApprovedOrder, declinedOrder, ownerBriefPrompt } from "./prompts.ts";
+import { refreshCalendar } from "./calendar.ts";
 import { runTags, remembered } from "./extras.ts";
 import { parseBriefCommand, isCode, startBrief, confirmBrief, fetchCases, lawyersOf, findLawyer, lawyerPhone, safeSummary, SLOTS, takeNotes, saveNote, fetchNotes, withNotes, type LiveBrief, openItems, matchItem, takeDone, tickItem, noteSettles } from "./cases.ts";
 import { askClaude, inboundPrompt, quickAnswer, timed } from "./ai.ts";
@@ -242,6 +243,7 @@ export default {
       if (count > limit) return twiml(url.pathname === "/sms" ? "" : "<Reject/>");
     }
 
+    if (url.pathname === "/sms" || url.pathname === "/voice") ctx.waitUntil(refreshCalendar(env));
     if (url.pathname === "/sms") {
       const from = params.From;
       const body = params.Body ?? "";

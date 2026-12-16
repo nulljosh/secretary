@@ -9,6 +9,7 @@ Each line ships on its own, tested and deployed.
 - [x] **Joshua's own calls.** Samantha, the weather, his messages and his list, locked behind a texted code (2026-12-15).
 - [x] **No more stalling.** She answers while Twilio waits out the pause, on Samantha's model (2026-12-15).
 - [x] **Interrupting and goodbyes.** Talk over her and she stops; she stays until you say bye (2026-12-15).
+- [x] **Calendar.** Joshua texts `calendar <link>` once; callers hear busy or nothing booked, never what it is (2026-12-15).
 - [x] **Voicemail.** When she calls out and hears the beep she leaves a short message, or hangs up if it was an order (2026-12-15).
 - [x] **The phone works the Mac.** Apps, sites, volume, music and the screen, from a short list, behind a fresh code (2026-12-15).
 
@@ -33,7 +34,6 @@ Reception.ai, their ready-made receptionist, is US$29 a month for 75 minutes, do
   - Register-call has no transfer of its own, so prototype ringing Joshua through a tool that redirects the live Twilio call first.
   - Post-call webhook: summary text, transcript link, caller memory and the live feed, as `/voice/status` does today.
   - Before cutting over: keep recordings off, set retention to 7 days, and update the greeting and both privacy pages, which say ElevenLabs never gets a caller's words.
-- [ ] **Calendar free/busy.** Build it here: fill the `status` key from his calendar so he never has to type it.
 - [ ] **Practice conversations.** Simulated callers that run before a deploy, including a difficult store.
 - [ ] **Languages.** Switch by itself to whatever the caller speaks, once inbound is on ElevenLabs.
 

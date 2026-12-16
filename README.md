@@ -1,6 +1,6 @@
 <img src="icon.svg" width="80" height="80" alt="Secretary icon">
 
-![version](https://img.shields.io/badge/version-v11.1.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-v11.2.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
 A phone number that answers for you.
 
@@ -19,6 +19,7 @@ Call or text **+1 604 262 1424**. Millie, an AI, picks up, says she's an AI, ans
 - **Easy to interrupt.** Talk over her and she stops and answers that. She stays on until you say goodbye, or a few seconds after she does.
 - **Works the Mac.** Joshua can phone in and have her open or close an app, open a site, change the volume, play music or turn the screen off. It's that list and nothing else, it's off until he switches it on in the app, and every call needs a fresh code.
 - **Answers Joshua himself.** He can ask for the weather, his messages, his list, or anything else, which goes to [Samantha](https://turing.jaybulb.com), his own AI. Private things need a code texted to his phone.
+- **Reads his calendar.** Callers hear "busy" or "nothing booked" for the time they ask about, and never what it is.
 - **Remembers callers** for 30 days. Text `forget me` to erase it.
 - **Screens spam.** Spoofed caller IDs are turned away, and `block` works on any number.
 - **Our own AI on the phone.** Calls run on the model behind Samantha, on Cloudflare. She starts on an answer while you finish your sentence, and a second model races in if the first is slow.
