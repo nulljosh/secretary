@@ -99,6 +99,14 @@ export class CallTurn {
       await this.state.storage.setAlarm(Date.now() + 3600_000);
       return new Response("ok");
     }
+    // Has this call's report gone out? Nothing else runs here between the read and the write, so only one delivery gets a yes.
+    if (path === "/claim") {
+      if (await this.state.storage.get("claimed")) return Response.json(false);
+      await this.state.storage.put("claimed", true);
+      await this.state.storage.setAlarm(Date.now() + 86400_000);
+      return Response.json(true);
+    }
+    if (path === "/unclaim") return await this.state.storage.deleteAll(), new Response("ok");
     const { wait, ...t } = await req.json<Turn & { wait: number }>();
     const key = JSON.stringify([flat(t.said), t.goal, t.open, t.again]);
     if (this.spoke && path !== "/more") this.spoke.heard ??= Date.now() - this.spoke.at;
@@ -144,7 +152,7 @@ export class CallTurn {
     return [...h.slice(0, -1), { ...last, content: cutShort(last.content, this.spoke.heard) }];
   }
 
-  // An hour after the last word. The copy Joshua reads is kept apart, for 7 days.
+  // An hour after the last word, or a day after a claim. The copy Joshua reads is kept apart, for 7 days.
   async alarm() {
     await this.state.storage.deleteAll();
   }
@@ -154,6 +162,11 @@ const stub = (env: Env, sid: string) => env.CALL!.get(env.CALL!.idFromName(sid))
 export const isCall = (env: Env, key: string) => !!env.CALL && key.startsWith("CA");
 export const callHistory = async (env: Env, sid: string): Promise<Msg[]> => (await stub(env, sid).fetch("https://call/history")).json();
 export const keepCallHistory = async (env: Env, sid: string, history: unknown): Promise<void> => void (await stub(env, sid).fetch("https://call/history", { method: "POST", body: JSON.stringify(history) }));
+
+// ElevenLabs can deliver the same call twice. True for the first delivery only; unclaim lets a retry in after a failure.
+// They get an object of their own (el:<conversation id>), apart from any call's history.
+export const claim = async (env: Env, id: string): Promise<boolean> => !env.CALL || (await stub(env, `el:${id}`).fetch("https://call/claim", { method: "POST" })).json<boolean>();
+export const unclaim = async (env: Env, id: string): Promise<void> => void (env.CALL && (await stub(env, `el:${id}`).fetch("https://call/unclaim", { method: "POST" })));
 
 // Half heard words: she may start on an answer.
 export async function headStart(env: Env, t: Turn): Promise<void> {

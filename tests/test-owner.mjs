@@ -276,6 +276,52 @@ test("a call ends in one short text with a short link that opens", async (t) => 
   assert.equal(r.texts.length, 1); // her own test calls stay quiet
 });
 
+test("a signed ElevenLabs post-call ends in the same text and link, and an unsigned one does nothing", async (t) => {
+  const r = await rig(["Caller: the part is in."]);
+  t.after(r.done);
+  r.env.ELEVENLABS_WEBHOOK_SECRET = "el";
+  const body = JSON.stringify({ type: "post_call_transcription", data: { conversation_id: "conv_1", transcript: [{ role: "agent", message: "Hi, I'm Millie." }, { role: "user", message: "tell him the part is in" }, { role: "agent", message: null }], metadata: { phone_call: { direction: "inbound", external_number: "+16045550199", agent_number: "+16045550111", call_sid: "CA7" } } } });
+  const post = async (secret, at = Math.floor(Date.now() / 1000)) => {
+    const jobs = [], sig = `t=${at},v0=${createHmac("sha256", secret).update(`${at}.${body}`).digest("hex")}`;
+    const res = await worker.fetch(new Request("https://secretary.jaybulb.com/el/postcall", { method: "POST", headers: { "elevenlabs-signature": sig }, body }), r.env, { waitUntil: (j) => jobs.push(j) });
+    await Promise.all(jobs);
+    return res.status;
+  };
+  assert.equal(await post("wrong"), 403);
+  assert.equal(await post("el", 1000), 403); // an old one can't be replayed
+  assert.equal(r.texts.length, 0);
+  r.kv.set("el:CA7", "1"); // handed over to ElevenLabs, so Twilio's own status callback stays quiet
+  await r.hook("/voice/status", { CallSid: "CA7", From: "+16045550199", CallStatus: "completed", Direction: "inbound" });
+  assert.equal(r.texts.length, 0);
+  assert.equal(await post("el"), 200);
+  assert.match(r.texts[0], /^604 555 0199: tell him the part is in secretary\.jaybulb\.com\/t\/[0-9a-f]{12}$/);
+  assert.match(r.kv.get("mem:+16045550199"), /the part is in/);
+  assert.match(r.kv.get("t:CA7"), /Hi, I'm Millie/);
+  assert.equal(await post("el"), 200); // delivered again: accepted, but no second text
+  assert.equal(r.texts.length, 1);
+});
+
+test("an ElevenLabs post-call whose text failed goes out on the next delivery", async (t) => {
+  const r = await rig(["Caller: the part is in.", "Caller: the part is in."]);
+  t.after(r.done);
+  r.env.ELEVENLABS_WEBHOOK_SECRET = "el";
+  const body = JSON.stringify({ type: "post_call_transcription", data: { conversation_id: "conv_2", transcript: [{ role: "user", message: "tell him the part is in" }], metadata: { phone_call: { direction: "inbound", external_number: "+16045550199", agent_number: "+16045550111", call_sid: "CA8" } } } });
+  const post = async () => {
+    const jobs = [], at = Math.floor(Date.now() / 1000), sig = `t=${at},v0=${createHmac("sha256", "el").update(`${at}.${body}`).digest("hex")}`;
+    try {
+      return (await worker.fetch(new Request("https://secretary.jaybulb.com/el/postcall", { method: "POST", headers: { "elevenlabs-signature": sig }, body }), r.env, { waitUntil: (j) => jobs.push(j) })).status;
+    } finally {
+      await Promise.all(jobs);
+    }
+  };
+  const up = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Twilio is down"); };
+  await assert.rejects(post(), /Twilio is down/);
+  globalThis.fetch = up;
+  assert.equal(await post(), 200);
+  assert.equal(r.texts.length, 1);
+});
+
 test("she only passes on Mac actions from the list, in his own words", async () => {
   const { macAsk } = await import("../src/desk.ts");
   assert.deepEqual(macAsk("[MAC: open | email]", ["open my email"]), { action: "open", what: "email" });
