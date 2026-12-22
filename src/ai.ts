@@ -25,7 +25,7 @@ export function parsePortfolio(html: string) {
 export const spokenList = (list: string) =>
   list.replace(/https:\/\/([\w.-]+)\. /g, "$1. ").replace(/,? ?(not on the App Store, code on GitHub|on the App Store) \S+/g, (_, w) => (w[0] === "o" ? " App Store." : " GitHub.")).replace(/web only, not on the App Store/g, "Web.");
 
-async function portfolio(env: Env) {
+export async function portfolio(env: Env) {
   const cached = await env.CONVOS.get("portfolio");
   if (cached) return cached;
   try {
