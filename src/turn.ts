@@ -39,7 +39,7 @@ export const cutOff = (heard: string) =>
 
 const PAUSE = 500; // ms without a new word before she starts on an answer
 // Models drop the brackets now and then, and a bare WAIT would be read out loud.
-export const bracket = (reply: string) => reply.replace(/(?<![\[\w])(WAIT|TRANSFER|UNLOCK|WEATHER|PRESS [\d*#]+)(?![\w\]])/g, "[$1]");
+export const bracket = (reply: string) => reply.replace(/(?<![\[\w])(WAIT|TRANSFER|UNLOCK|WEATHER|EVENTS|PRESS [\d*#]+)(?![\w\]])/g, "[$1]");
 
 const flat = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
@@ -66,7 +66,7 @@ export async function think(env: Env, t: Turn, before: Msg[], stillWanted = () =
       : (await inboundPrompt(env, true, t.from)) + (lang === "fr" ? " The caller chose French: reply only in French." : "");
     let reply = bracket(await askClaude(env, system, mine.endsWith("…") ? [...history.slice(0, -1), { role: "user", content: t.said + cutOff(mine) }] : history, true));
     if (t.boss && !t.open && wantsUnlock(reply)) reply = "[UNLOCK]";
-    else if (t.boss && !savesSomething(reply) && !wantsMac(reply) && !wantsTask(reply)) reply = await runOwnerTags(reply, env.CONVOS, quickAnswer(env)); // weather and Samantha only look things up
+    else if (t.boss && !savesSomething(reply) && !wantsMac(reply) && !wantsTask(reply)) reply = await runOwnerTags(reply, env.CONVOS, quickAnswer(env), env.TICKETMASTER_API_KEY); // weather, events and Samantha only look things up
     const text = goal ? spokenCap(reply) : takeCallback(reply).reply;
     if (brief || !text || text.includes("[") || (t.boss && savesSomething(reply)) || !stillWanted()) return { ...base, reply };
     return { ...base, reply, voiced: { text, xml: await speak(env, t.origin, text, true) } };
