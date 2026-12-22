@@ -43,7 +43,9 @@ export async function events(key?: string, lat = 49.2827, lon = -123.1207, place
     const from = new Date(), to = new Date(from.getTime() + 16 * 3600_000);
     const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
     const u = `https://app.ticketmaster.com/discovery/v2/events.json?apikey=${encodeURIComponent(key)}&latlong=${lat},${lon}&radius=25&unit=km&startDateTime=${iso(from)}&endDateTime=${iso(to)}&sort=date,asc&size=3`;
-    const d = (await (await fetch(u, { signal: AbortSignal.timeout(5000) })).json()) as any;
+    const r = await fetch(u, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error(`ticketmaster ${r.status}`); // a bad key or a rate limit is not an empty evening
+    const d = (await r.json()) as any;
     const list: any[] = d._embedded?.events ?? [];
     if (!list.length) return `I couldn't find any events in ${place} for tonight.`;
     const lines = list.map((e) => {
