@@ -17,6 +17,7 @@ export interface Env {
   BRIEF_READ_KEY?: string; // jaybulb-api key that can only GET Joshua's Temida brief_data
   BRIEF_API?: string;
   BRIEF_TRIGGER?: string; // bearer for POST /brief/me, which only calls OWNER_PHONE
+  TICKETMASTER_API_KEY?: string; // free key for "what's on tonight" ([EVENTS], src/extras.ts)
 }
 
 import { PICKED_UP, transcriptSig, renderTranscript, cleanTranscript, renderInbox, noReplySummary } from "./transcript.ts";
@@ -290,7 +291,7 @@ export default {
         // The text was already forwarded to Joshua above, so this is true even with every AI down.
         return twiml(`<Message>Thanks, I passed your message to Joshua.</Message>`);
       }
-      if (from === env.OWNER_PHONE) reply = await runOwnerTags(reply, env.CONVOS, quick);
+      if (from === env.OWNER_PHONE) reply = await runOwnerTags(reply, env.CONVOS, quick, env.TICKETMASTER_API_KEY);
       const cb = takeCallback(reply);
       reply = cb.reply;
       if (cb.callback) await notify(env, `Call back ${nameFor(env, from)} ${cb.callback.when}, ${cb.callback.why}`);
@@ -447,7 +448,7 @@ export default {
         reply = !desk ? "[UNLOCK]" : ask ? await timed("task", startTask(env, ask)) : "What should Claude do?";
         if (desk && ask) show({ note: "Asked Claude for a plan" });
       }
-      if (boss && reply !== "[UNLOCK]" && savesSomething(reply)) reply = await runOwnerTags(reply, env.CONVOS, quick);
+      if (boss && reply !== "[UNLOCK]" && savesSomething(reply)) reply = await runOwnerTags(reply, env.CONVOS, quick, env.TICKETMASTER_API_KEY);
       // Joshua cut in from the app while this was being written: Twilio has moved on, so it was never said.
       if (((await timed("live check", liveCall(env, callSid)))?.took ?? 0) > began) return twiml("");
       if (reply === "[UNLOCK]") {

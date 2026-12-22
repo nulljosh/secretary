@@ -136,6 +136,24 @@ test("tags work with or without brackets; plain notes that settle an item count"
   globalThis.fetch = real;
 });
 
+test("events: what's on tonight from Ticketmaster, or a plain no without a key", async () => {
+  const { runTags } = await import("../src/extras.ts");
+  const m = new Map();
+  const kv = { get: async (k) => m.get(k) ?? null, put: async (k, v) => void m.set(k, v) };
+  const real = globalThis.fetch;
+  let asked = "";
+  globalThis.fetch = async (u) => {
+    asked = String(u);
+    return { ok: true, json: async () => ({ _embedded: { events: [{ name: "Canucks vs Flames", dates: { start: { localTime: "19:00:00" } }, _embedded: { venues: [{ name: "Rogers Arena" }] } }] } }) };
+  };
+  assert.match(await runTags("[EVENTS]", kv, async () => "", "KEY"), /Canucks vs Flames at Rogers Arena \(19:00\)/);
+  assert.match(asked, /apikey=KEY/);
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({}) });
+  assert.match(await runTags("EVENTS", kv, async () => "", "KEY"), /couldn't find any events/);
+  globalThis.fetch = real;
+  assert.match(await runTags("[EVENTS]", kv, async () => ""), /can't look up events/);
+});
+
 test("removing a tag leaves clean speech", async () => {
   const { pullTag } = await import("../src/cases.ts");
   assert.equal(pullTag("Noted. [DONE: x]. Next item.", "DONE").reply, "Noted. Next item.");
