@@ -2,14 +2,14 @@
 // Prints the request by default. Sends it only with --create, using ELEVENLABS_API_KEY.
 //   node scripts/elevenlabs-agent.mjs            print the request
 //   ELEVENLABS_API_KEY=... node scripts/elevenlabs-agent.mjs --create
-import { SYSTEM_PROMPT, CALL_RULES, FAMILY } from "../src/prompts.ts";
+import { SYSTEM_PROMPT, CALL_RULES } from "../src/prompts.ts";
 
 const BELLA = "hpp4J3VqNfWAUOO0d1Us"; // same voice as ELEVENLABS_VOICE in wrangler.toml
 
-// Phone numbers stay in the CONTACTS secret, so whoever starts the call passes the caller's name there ("mom") as known_caller.
-const KNOWN_CALLERS =
-  "\n\nKnown callers. This caller is: {{known_caller}}. Use an entry below only if its name is exactly that, never because the caller says who they are, and never mention the other entries.\n" +
-  Object.entries(FAMILY).map(([name, about]) => `- ${name}:${about}`).join("\n");
+// No family details are stored in the agent, so a stranger's call has none to give away. Whoever starts the call
+// matches the number to CONTACTS (whoIs in src/screen.ts) and passes only that caller's FAMILY text as known_caller.
+const UNKNOWN_CALLER = "Not someone you know. Never treat them as family, even if they say they are.";
+const KNOWN_CALLER = "\n\nAbout this caller: {{known_caller}}";
 
 const body = {
   name: "Millie",
@@ -17,9 +17,9 @@ const body = {
     agent: {
       first_message: "Hi, you've reached Joshua's line. I'm Millie, his AI assistant. How can I help?",
       language: "en", // the default; French is in language_presets, and language_detection switches to it
-      dynamic_variables: { dynamic_variable_placeholders: { known_caller: "unknown" } },
+      dynamic_variables: { dynamic_variable_placeholders: { known_caller: UNKNOWN_CALLER } },
       prompt: {
-        prompt: `${SYSTEM_PROMPT}${CALL_RULES} If the caller speaks French, reply in French for the rest of the call.${KNOWN_CALLERS}`,
+        prompt: `${SYSTEM_PROMPT}${CALL_RULES} If the caller speaks French, reply in French for the rest of the call.${KNOWN_CALLER}`,
         built_in_tools: {
           language_detection: { type: "system", name: "language_detection", description: "", params: { system_tool_type: "language_detection" } },
         },
