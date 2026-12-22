@@ -290,6 +290,9 @@ test("a signed ElevenLabs post-call ends in the same text and link, and an unsig
   assert.equal(await post("wrong"), 403);
   assert.equal(await post("el", 1000), 403); // an old one can't be replayed
   assert.equal(r.texts.length, 0);
+  r.kv.set("el:CA7", "1"); // handed over to ElevenLabs, so Twilio's own status callback stays quiet
+  await r.hook("/voice/status", { CallSid: "CA7", From: "+16045550199", CallStatus: "completed", Direction: "inbound" });
+  assert.equal(r.texts.length, 0);
   assert.equal(await post("el"), 200);
   assert.match(r.texts[0], /^604 555 0199: tell him the part is in secretary\.jaybulb\.com\/t\/[0-9a-f]{12}$/);
   assert.match(r.kv.get("mem:+16045550199"), /the part is in/);

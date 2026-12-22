@@ -627,6 +627,9 @@ export default {
 
     // Twilio calls this when any call ends, hang-ups included, so every call reaches Joshua.
     if (url.pathname === "/voice/status") {
+      // A call handed to ElevenLabs (marked el:<CallSid>) is reported by /el/postcall. There is no history here, so this
+      // would text a false "Missed call". Without the secret that webhook is refused, so report it here after all.
+      if (env.ELEVENLABS_WEBHOOK_SECRET && (await env.CONVOS.get(`el:${params.CallSid}`))) return new Response("ok");
       const history = await loadHistory(env, params.CallSid);
       await callEnded(env, ctx, url.host, params, !!params.Direction?.startsWith("outbound"), history);
       return new Response("ok");
