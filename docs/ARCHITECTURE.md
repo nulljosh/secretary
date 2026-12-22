@@ -22,7 +22,7 @@ Going the other way, you give Secretary a phone number and what you want out of 
 | `src/memory.ts` | The 30-day note per caller: recall into the prompt, rewrite after each conversation, forget on request. |
 | `src/screen.ts` | Spoofed caller ID check and the block list. |
 | `src/prompts.ts` | Millie's instructions: inbound, text and call rules, the outbound goal prompt, and known callers like Joshua's dad. |
-| `src/index.ts` | Cloudflare Worker. Routes inbound `/sms`, `/voice`, `/voice/gather` (speech result handler), `/voice/status` (call ended, texts Joshua the summary), and outbound `/call/start`, `/sms/start`. Manages thread history in KV with 1-hour expiry per phone number or call SID. Twilio signature verification, XML escaping, TwiML response generation. |
+| `src/index.ts` | Cloudflare Worker. Routes inbound `/sms`, `/voice`, `/voice/gather` (speech result handler), `/voice/status` (call ended, texts Joshua the summary), `/el/postcall` (the same for an ElevenLabs Agents call), and outbound `/call/start`, `/sms/start`. Manages thread history in KV with 1-hour expiry per phone number or call SID. Twilio signature verification, XML escaping, TwiML response generation. |
 | `wrangler.toml` | Cloudflare Worker config. Binds KV namespace `CONVOS` for conversation history and `AI` for Workers AI. Secrets: `OWNER_PHONE` (where forwards go), `CONTACTS` (family by name), Twilio account SID, auth token, phone number; Anthropic and Gemini keys (both optional); trigger secret for outbound access. |
 
 ## External services
