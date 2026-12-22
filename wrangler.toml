@@ -37,6 +37,7 @@ new_sqlite_classes = ["CallTurn"]
 #   OWNER_PHONE         - Joshua's cell: texts are forwarded there, and it's how Millie knows him
 #   CONTACTS            - family by name, as JSON: {"mom":"+16045550101","dad":"+16045550102"}
 #   TRIGGER_SECRET      - random string you invent; required as a Bearer token to hit POST /call/start
+#   AGENT_KEY           - another random string; the Bearer token for the ElevenLabs agent tools (/agent/*)
 
 [vars]
 ELEVENLABS_VOICE = "hpp4J3VqNfWAUOO0d1Us"  # Bella: professional, bright, warm

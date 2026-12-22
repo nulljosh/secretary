@@ -17,6 +17,7 @@ export interface Env {
   BRIEF_READ_KEY?: string; // jaybulb-api key that can only GET Joshua's Temida brief_data
   BRIEF_API?: string;
   BRIEF_TRIGGER?: string; // bearer for POST /brief/me, which only calls OWNER_PHONE
+  AGENT_KEY?: string; // bearer for the agent tools, src/agent.ts
 }
 
 import { PICKED_UP, transcriptSig, renderTranscript, cleanTranscript, renderInbox, noReplySummary } from "./transcript.ts";
@@ -41,6 +42,7 @@ export { isGoodbye, orderLines } from "./lines.ts";
 import { speak, spokenCap, xmlEscape } from "./voice.ts";
 import { isBye, isGoodbye, orderLines, STILL_THERE } from "./lines.ts";
 import { answer, headStart } from "./turn.ts";
+import { agentTool } from "./agent.ts";
 
 // A confirmed brief: read the case (read only), call the lawyer's own listed number, keep the brief in KV for this call only.
 async function briefCall(env: Env, origin: string, code: string): Promise<string> {
@@ -158,6 +160,7 @@ export default {
     if (req.method === "POST" && url.pathname === "/sms/start") {
       return sendOutboundSms(req, env);
     }
+    if (req.method === "POST" && url.pathname.startsWith("/agent/")) return agentTool(req, env);
     if (url.pathname.startsWith("/audio/")) {
       const mp3 = await env.CONVOS.get(`audio:${url.pathname.slice(7)}`, "arrayBuffer");
       return mp3 ? new Response(mp3, { headers: { "content-type": "audio/mpeg" } }) : new Response("not found", { status: 404 });
