@@ -7,6 +7,7 @@ export interface Env {
   GEMINI_API_KEY?: string;
   ELEVENLABS_API_KEY?: string;
   ELEVENLABS_VOICE: string;
+  ELEVENLABS_WEBHOOK_SECRET?: string; // signs the post-call webhook to /el/postcall
   TWILIO_AUTH_TOKEN: string;
   TWILIO_ACCOUNT_SID: string;
   TWILIO_PHONE_NUMBER: string;
@@ -17,10 +18,13 @@ export interface Env {
   BRIEF_READ_KEY?: string; // jaybulb-api key that can only GET Joshua's Temida brief_data
   BRIEF_API?: string;
   BRIEF_TRIGGER?: string; // bearer for POST /brief/me, which only calls OWNER_PHONE
+  AGENT_KEY?: string; // bearer for the agent tools, src/agent.ts
+  TICKETMASTER_API_KEY?: string; // free key for "what's on tonight" ([EVENTS], src/extras.ts)
 }
 
 import { PICKED_UP, transcriptSig, renderTranscript, cleanTranscript, renderInbox, noReplySummary } from "./transcript.ts";
 import { isForget, forget, note } from "./memory.ts";
+import { signedByElevenLabs, parsePostCall } from "./postcall.ts";
 import { isSpoofed, parseOwnerCommand, parseCallCommand, takeCallback, isBlocked, applyOwnerCommand } from "./screen.ts";
 import { isApprovedOrder, declinedOrder, ownerBriefPrompt } from "./prompts.ts";
 import { refreshCalendar } from "./calendar.ts";
@@ -40,7 +44,8 @@ export { spokenCap, xmlEscape } from "./voice.ts";
 export { isGoodbye, orderLines } from "./lines.ts";
 import { speak, spokenCap, xmlEscape } from "./voice.ts";
 import { isBye, isGoodbye, orderLines, STILL_THERE } from "./lines.ts";
-import { answer, headStart } from "./turn.ts";
+import { answer, claim, headStart, unclaim } from "./turn.ts";
+import { agentTool } from "./agent.ts";
 
 // A confirmed brief: read the case (read only), call the lawyer's own listed number, keep the brief in KV for this call only.
 async function briefCall(env: Env, origin: string, code: string): Promise<string> {
@@ -132,6 +137,68 @@ function twiml(inner: string) {
   });
 }
 
+// A call is over, whether Twilio ran it or ElevenLabs: summary text, transcript link, caller memory and the live feed.
+async function callEnded(env: Env, ctx: ExecutionContext, host: string, params: Record<string, string>, outbound: boolean, history: { role: "user" | "assistant"; content: string }[]) {
+  const show = (ev: Omit<LiveEvent, "sid">) => ctx.waitUntil(feed(env, { sid: params.CallSid, ...ev }));
+  show({ end: params.CallStatus || "completed" });
+  let said = history.filter((m) => m.role === "user").map((m) => m.content).join(" / ");
+  const raw = said;
+  // Outbound: report against the goal from the whole dialogue. Inbound: long calls become one line.
+  const goal = outbound && ((await env.CONVOS.get(`goal:${params.CallSid}`)) ?? (await env.CONVOS.get(`goal0:${params.CallSid}`)));
+  const silent = goal ? (await env.CONVOS.get(`vm:${params.CallSid}`)) ?? (history.length ? noReplySummary(history) : null) : null;
+  if (silent) said = silent;
+  else if (goal && history.length) {
+    const lines = cleanTranscript(history);
+    const dialogue = lines.map((m) => `${m.who === "millie" ? "Millie" : "Them"}: ${m.text}`).join("\n");
+    const order = !isApprovedOrder(goal)
+      ? ""
+      : declinedOrder(lines.filter((l) => l.who === "millie").map((l) => l.text))
+        ? "This was an order and Millie did not place it. Start with: Not ordered. Then say why, with any price they gave. "
+        : "This was an order. Say it is ordered only if, after hearing it, they said yes or okay to it or gave a ready time or a price, and nothing after that undid it. " +
+          "If they refused, wanted to change it, or only said to hold on or let them check, say it was not ordered. If no total was said, tell Joshua the total is unknown. ";
+    try {
+      // The goal is left out on purpose: its facts leaked into summaries as things the store said.
+      said = await askClaude(
+        env,
+        "Joshua's assistant Millie made this phone call. Text Joshua the result in under 100 characters, the way a friend would: " +
+          "what they said or agreed to, with any price, time or date, and what he still has to do if anything. No intro, no retelling of the call. Always in English. No dashes. " +
+          "Report only what Them actually said in the dialogue. Never take a total, time or confirmation from the goal or from Millie's own lines. " +
+          order +
+          "If there was something to agree on and they never clearly did, end with: Not confirmed.",
+        [{ role: "user", content: dialogue }]
+      );
+    } catch (e) {
+      console.log("outbound summary failed:", String(e));
+    }
+  } else if (said.length > 90 || (await env.CONVOS.get(`lang:${params.CallSid}`)) === "fr") {
+    try {
+      said = await askClaude(
+        env,
+        "Text Joshua what this caller wants, the way a friend would, in under 90 characters. No intro like they called to. Keep names, numbers and times. Always in English. No preamble, no dashes.",
+        [{ role: "user", content: said }]
+      );
+    } catch (e) {
+      console.log("summary failed:", String(e));
+    }
+  }
+  const mine = !outbound && params.From === env.OWNER_PHONE; // his own call: he was there, so no note and no summary text
+  if (!outbound && !mine && params.From && history.length) ctx.waitUntil(note(env, params.From, history));
+  const meta = { kind: outbound ? "Call to" : "Call from", who: outbound ? params.To : params.From, at: Date.now(), line: said.slice(0, 140), hush: !!(await env.CONVOS.get(`brief:${params.CallSid}`)) };
+  await env.CONVOS.delete(`brief:${params.CallSid}`);
+  if (history.length) await env.CONVOS.put(`t:${params.CallSid}`, JSON.stringify(history), { expirationTtl: 86400 * 7, metadata: meta });
+  if (said !== raw) show({ summary: said }); // short calls have no summary, the words are right there
+  // A short link to the transcript, for a text. Half the signature finds the call, and it lasts as long as the transcript.
+  let link = "";
+  if (history.length) {
+    const code = (await transcriptSig(env.TRIGGER_SECRET, params.CallSid)).slice(0, 12);
+    await env.CONVOS.put(`s:${code}`, params.CallSid, { expirationTtl: 86400 * 7 });
+    link = ` ${host}/t/${code}`;
+  }
+  const test = params.From === params.To; // Millie ringing her own number to test herself isn't news
+  const name = nameFor(env, outbound ? params.To : params.From);
+  if (!mine && !test) await notify(env, said ? `${outbound ? "To " : ""}${name}: ${said}${link}` : `Missed call, ${name}`);
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
@@ -158,6 +225,7 @@ export default {
     if (req.method === "POST" && url.pathname === "/sms/start") {
       return sendOutboundSms(req, env);
     }
+    if (req.method === "POST" && url.pathname.startsWith("/agent/")) return agentTool(req, env);
     if (url.pathname.startsWith("/audio/")) {
       const mp3 = await env.CONVOS.get(`audio:${url.pathname.slice(7)}`, "arrayBuffer");
       return mp3 ? new Response(mp3, { headers: { "content-type": "audio/mpeg" } }) : new Response("not found", { status: 404 });
@@ -192,6 +260,22 @@ export default {
     if (req.method === "POST" && url.pathname === "/live/say") return sayNow(req, env, url.origin);
 
     if (req.method !== "POST") return new Response("ok");
+
+    // ElevenLabs posts the transcript here after a call of theirs. It signs with its own secret, not Twilio's.
+    if (url.pathname === "/el/postcall") {
+      const body = await req.text();
+      if (!env.ELEVENLABS_WEBHOOK_SECRET || !(await signedByElevenLabs(req.headers.get("elevenlabs-signature") ?? "", body, env.ELEVENLABS_WEBHOOK_SECRET)))
+        return new Response("invalid signature", { status: 403 });
+      const ended = parsePostCall(JSON.parse(body), env.TWILIO_PHONE_NUMBER);
+      if (!ended || !(await claim(env, ended.id))) return new Response("ok"); // a repeat delivery: Joshua already has the text
+      try {
+        await callEnded(env, ctx, url.host, ended.call, ended.outbound, ended.history);
+      } catch (e) {
+        await unclaim(env, ended.id); // nothing was sent, so their next try should count
+        throw e;
+      }
+      return new Response("ok");
+    }
 
     const form = await req.formData();
     const params: Record<string, string> = {};
@@ -290,7 +374,7 @@ export default {
         // The text was already forwarded to Joshua above, so this is true even with every AI down.
         return twiml(`<Message>Thanks, I passed your message to Joshua.</Message>`);
       }
-      if (from === env.OWNER_PHONE) reply = await runOwnerTags(reply, env.CONVOS, quick);
+      if (from === env.OWNER_PHONE) reply = await runOwnerTags(reply, env.CONVOS, quick, env.TICKETMASTER_API_KEY);
       const cb = takeCallback(reply);
       reply = cb.reply;
       if (cb.callback) await notify(env, `Call back ${nameFor(env, from)} ${cb.callback.when}, ${cb.callback.why}`);
@@ -447,7 +531,7 @@ export default {
         reply = !desk ? "[UNLOCK]" : ask ? await timed("task", startTask(env, ask)) : "What should Claude do?";
         if (desk && ask) show({ note: "Asked Claude for a plan" });
       }
-      if (boss && reply !== "[UNLOCK]" && savesSomething(reply)) reply = await runOwnerTags(reply, env.CONVOS, quick);
+      if (boss && reply !== "[UNLOCK]" && savesSomething(reply)) reply = await runOwnerTags(reply, env.CONVOS, quick, env.TICKETMASTER_API_KEY);
       // Joshua cut in from the app while this was being written: Twilio has moved on, so it was never said.
       if (((await timed("live check", liveCall(env, callSid)))?.took ?? 0) > began) return twiml("");
       if (reply === "[UNLOCK]") {
@@ -553,65 +637,11 @@ export default {
 
     // Twilio calls this when any call ends, hang-ups included, so every call reaches Joshua.
     if (url.pathname === "/voice/status") {
-      show({ end: params.CallStatus || "completed" });
+      // A call handed to ElevenLabs (marked el:<CallSid>) is reported by /el/postcall. There is no history here, so this
+      // would text a false "Missed call". Without the secret that webhook is refused, so report it here after all.
+      if (env.ELEVENLABS_WEBHOOK_SECRET && (await env.CONVOS.get(`el:${params.CallSid}`))) return new Response("ok");
       const history = await loadHistory(env, params.CallSid);
-      let said = history.filter((m) => m.role === "user").map((m) => m.content).join(" / ");
-      const raw = said;
-      const outbound = params.Direction?.startsWith("outbound");
-      // Outbound: report against the goal from the whole dialogue. Inbound: long calls become one line.
-      const goal = outbound && ((await env.CONVOS.get(`goal:${params.CallSid}`)) ?? (await env.CONVOS.get(`goal0:${params.CallSid}`)));
-      const silent = goal ? (await env.CONVOS.get(`vm:${params.CallSid}`)) ?? (history.length ? noReplySummary(history) : null) : null;
-      if (silent) said = silent;
-      else if (goal && history.length) {
-        const lines = cleanTranscript(history);
-        const dialogue = lines.map((m) => `${m.who === "millie" ? "Millie" : "Them"}: ${m.text}`).join("\n");
-        const order = !isApprovedOrder(goal)
-          ? ""
-          : declinedOrder(lines.filter((l) => l.who === "millie").map((l) => l.text))
-            ? "This was an order and Millie did not place it. Start with: Not ordered. Then say why, with any price they gave. "
-            : "This was an order. Say it is ordered only if, after hearing it, they said yes or okay to it or gave a ready time or a price, and nothing after that undid it. " +
-              "If they refused, wanted to change it, or only said to hold on or let them check, say it was not ordered. If no total was said, tell Joshua the total is unknown. ";
-        try {
-          // The goal is left out on purpose: its facts leaked into summaries as things the store said.
-          said = await askClaude(
-            env,
-            "Joshua's assistant Millie made this phone call. Text Joshua the result in under 100 characters, the way a friend would: " +
-              "what they said or agreed to, with any price, time or date, and what he still has to do if anything. No intro, no retelling of the call. Always in English. No dashes. " +
-              "Report only what Them actually said in the dialogue. Never take a total, time or confirmation from the goal or from Millie's own lines. " +
-              order +
-              "If there was something to agree on and they never clearly did, end with: Not confirmed.",
-            [{ role: "user", content: dialogue }]
-          );
-        } catch (e) {
-          console.log("outbound summary failed:", String(e));
-        }
-      } else if (said.length > 90 || (await env.CONVOS.get(`lang:${params.CallSid}`)) === "fr") {
-        try {
-          said = await askClaude(
-            env,
-            "Text Joshua what this caller wants, the way a friend would, in under 90 characters. No intro like they called to. Keep names, numbers and times. Always in English. No preamble, no dashes.",
-            [{ role: "user", content: said }]
-          );
-        } catch (e) {
-          console.log("summary failed:", String(e));
-        }
-      }
-      const mine = !outbound && params.From === env.OWNER_PHONE; // his own call: he was there, so no note and no summary text
-      if (!outbound && !mine && history.length) ctx.waitUntil(note(env, params.From, history));
-      const meta = { kind: outbound ? "Call to" : "Call from", who: outbound ? params.To : params.From, at: Date.now(), line: said.slice(0, 140), hush: !!(await env.CONVOS.get(`brief:${params.CallSid}`)) };
-      await env.CONVOS.delete(`brief:${params.CallSid}`);
-      if (history.length) await env.CONVOS.put(`t:${params.CallSid}`, JSON.stringify(history), { expirationTtl: 86400 * 7, metadata: meta });
-      if (said !== raw) show({ summary: said }); // short calls have no summary, the words are right there
-      // A short link to the transcript, for a text. Half the signature finds the call, and it lasts as long as the transcript.
-      let link = "";
-      if (history.length) {
-        const code = (await transcriptSig(env.TRIGGER_SECRET, params.CallSid)).slice(0, 12);
-        await env.CONVOS.put(`s:${code}`, params.CallSid, { expirationTtl: 86400 * 7 });
-        link = ` ${url.host}/t/${code}`;
-      }
-      const test = params.From === params.To; // Millie ringing her own number to test herself isn't news
-      const name = nameFor(env, outbound ? params.To : params.From);
-      if (!mine && !test) await notify(env, said ? `${outbound ? "To " : ""}${name}: ${said}${link}` : `Missed call, ${name}`);
+      await callEnded(env, ctx, url.host, params, !!params.Direction?.startsWith("outbound"), history);
       return new Response("ok");
     }
 

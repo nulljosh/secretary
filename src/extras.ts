@@ -36,6 +36,29 @@ export async function weather(lat = 49.2827, lon = -123.1207, place = "Vancouver
   }
 }
 
+// Events in the next 16 hours near Vancouver, from Ticketmaster's Discovery API. Needs a free key (TICKETMASTER_API_KEY).
+export async function events(key?: string, lat = 49.2827, lon = -123.1207, place = "Vancouver"): Promise<string> {
+  if (!key) return "I can't look up events right now.";
+  try {
+    const from = new Date(), to = new Date(from.getTime() + 16 * 3600_000);
+    const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
+    const u = `https://app.ticketmaster.com/discovery/v2/events.json?apikey=${encodeURIComponent(key)}&latlong=${lat},${lon}&radius=25&unit=km&startDateTime=${iso(from)}&endDateTime=${iso(to)}&sort=date,asc&size=3`;
+    const r = await fetch(u, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error(`ticketmaster ${r.status}`); // a bad key or a rate limit is not an empty evening
+    const d = (await r.json()) as any;
+    const list: any[] = d._embedded?.events ?? [];
+    if (!list.length) return `I couldn't find any events in ${place} for tonight.`;
+    const lines = list.map((e) => {
+      const venue = e._embedded?.venues?.[0]?.name, time = String(e.dates?.start?.localTime ?? "").slice(0, 5);
+      return `${e.name}${venue ? ` at ${venue}` : ""}${time ? ` (${time})` : ""}`;
+    });
+    return `Coming up in ${place}: ${lines.join("; ")}.`;
+  } catch (e) {
+    console.log("events failed:", String(e));
+    return "I couldn't get events right now.";
+  }
+}
+
 export function sky(code: number): string {
   if (code === 0) return "clear";
   if (code <= 3) return "cloudy";
@@ -61,13 +84,14 @@ export async function remembered(kv: KV): Promise<string[]> {
 
 import { pullTag } from "./cases.ts";
 
-// Swap Millie's tags for real answers. [REMEMBER: x] saves and disappears; [WEATHER] and [ASK: q] become spoken answers.
-export async function runTags(reply: string, kv: KV, fallback: (q: string) => Promise<string>): Promise<string> {
+// Swap Millie's tags for real answers. [REMEMBER: x] saves and disappears; [WEATHER], [EVENTS] and [ASK: q] become spoken answers.
+export async function runTags(reply: string, kv: KV, fallback: (q: string) => Promise<string>, ticketsKey?: string): Promise<string> {
   const rem = pullTag(reply, "REMEMBER");
   for (const r of rem.values) await remember(kv, r);
   reply = rem.reply;
   // [WEATHER], or a bare upper case WEATHER when the model drops the brackets.
   if (/\[WEATHER\]|\bWEATHER\b/.test(reply) || /\[weather\]/i.test(reply)) reply = reply.replace(/\[WEATHER\]|\bWEATHER\b/gi, "").trim() + " " + (await weather());
+  if (/\[EVENTS\]|\bEVENTS\b/.test(reply)) reply = reply.replace(/\[EVENTS\]|\bEVENTS\b/g, "").trim() + " " + (await events(ticketsKey));
   const ask = pullTag(reply, "ASK");
   reply = ask.reply;
   if (ask.values[0]) reply = `${reply} ${await askSamantha(ask.values[0], fallback)}`;

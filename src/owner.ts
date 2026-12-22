@@ -31,7 +31,7 @@ const when = (at: number) => new Date(at).toLocaleString("en-CA", { timeZone: "A
 export const LIST_RULES =
   " To add something to his list, say it's added and put [REMEMBER: the item] at the end. When he says one is done or to take it off, say so and put [DONE: the item as written on the list] at the end.";
 export const ASK_RULES =
-  " For the weather, reply only [WEATHER]. For any general question (facts, news, math, how to), reply only [ASK: his question] and Samantha, his own AI, answers it.";
+  " For the weather, reply only [WEATHER]. For what's on around town or what to do tonight, reply only [EVENTS]. For any general question (facts, news, math, how to), reply only [ASK: his question] and Samantha, his own AI, answers it.";
 export const listText = (list: string[]) => "\n\nHis list:\n" + (list.map((l) => `- ${l.replace(/^\d{4}-\d\d-\d\d: /, "")}`).join("\n") || "Empty.");
 
 export function ownerCallPrompt(open: boolean, week: Week[] = [], list: string[] = []): string {
@@ -57,12 +57,12 @@ export const savesSomething = (reply: string) => /\[\s*(?:REMEMBER|DONE)\b/i.tes
 export const wantsUnlock = (reply: string) => savesSomething(reply) || wantsMac(reply) || wantsTask(reply) || /\[\s*UNLOCK\b/i.test(reply) || /\bUNLOCK\b/.test(reply);
 
 type KV = { get(k: string): Promise<string | null>; put(k: string, v: string): Promise<void> };
-export async function runOwnerTags(reply: string, kv: KV, fallback: (q: string) => Promise<string>): Promise<string> {
+export async function runOwnerTags(reply: string, kv: KV, fallback: (q: string) => Promise<string>, ticketsKey?: string): Promise<string> {
   const d = takeDone(reply);
   for (const said of d.done) {
     const list = await remembered(kv);
     const hit = matchItem(list.map((l, i) => ({ i: String(i), label: l.replace(/^\d{4}-\d\d-\d\d: /, "") })), said);
     if (hit) await kv.put("remember", JSON.stringify(list.filter((_, i) => String(i) !== hit.i)));
   }
-  return (await runTags(d.reply, kv, fallback)) || "Done.";
+  return (await runTags(d.reply, kv, fallback, ticketsKey)) || "Done.";
 }
