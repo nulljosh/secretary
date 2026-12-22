@@ -33,6 +33,7 @@ export function parsePostCall(event: PostCall, ours: string) {
   const them = phone?.external_number || text(vars.system__caller_id);
   const us = phone?.agent_number || text(vars.system__called_number) || ours;
   return {
+    id: d.conversation_id,
     call: {
       CallSid: phone?.call_sid || text(vars.system__call_sid) || d.conversation_id,
       From: outbound ? us : them,

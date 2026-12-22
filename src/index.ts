@@ -42,7 +42,7 @@ export { spokenCap, xmlEscape } from "./voice.ts";
 export { isGoodbye, orderLines } from "./lines.ts";
 import { speak, spokenCap, xmlEscape } from "./voice.ts";
 import { isBye, isGoodbye, orderLines, STILL_THERE } from "./lines.ts";
-import { answer, headStart } from "./turn.ts";
+import { answer, claim, headStart, unclaim } from "./turn.ts";
 
 // A confirmed brief: read the case (read only), call the lawyer's own listed number, keep the brief in KV for this call only.
 async function briefCall(env: Env, origin: string, code: string): Promise<string> {
@@ -263,7 +263,13 @@ export default {
       if (!env.ELEVENLABS_WEBHOOK_SECRET || !(await signedByElevenLabs(req.headers.get("elevenlabs-signature") ?? "", body, env.ELEVENLABS_WEBHOOK_SECRET)))
         return new Response("invalid signature", { status: 403 });
       const ended = parsePostCall(JSON.parse(body), env.TWILIO_PHONE_NUMBER);
-      if (ended) await callEnded(env, ctx, url.host, ended.call, ended.outbound, ended.history);
+      if (!ended || !(await claim(env, ended.id))) return new Response("ok"); // a repeat delivery: Joshua already has the text
+      try {
+        await callEnded(env, ctx, url.host, ended.call, ended.outbound, ended.history);
+      } catch (e) {
+        await unclaim(env, ended.id); // nothing was sent, so their next try should count
+        throw e;
+      }
       return new Response("ok");
     }
 
