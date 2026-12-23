@@ -1,6 +1,8 @@
 // Agent tools: locked behind their own key, and a transfer never rings Joshua in quiet hours.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import worker from "../src/index.ts";
 
 const OWNER = "+16045550100";
@@ -42,4 +44,17 @@ test("agent tools: key, transfer, quiet hours, callback, projects", async (t) =>
   assert.equal(texts[1], "Call back 604 555 0122 tomorrow, a quote");
 
   assert.match(await (await tool("projects", {})).text(), /Turing/);
+});
+
+test("the ElevenLabs agent is given the tools the Worker answers", () => {
+  const script = fileURLToPath(new URL("../scripts/elevenlabs-agent.mjs", import.meta.url));
+  const { tools, agent } = JSON.parse(execFileSync(process.execPath, [script], { encoding: "utf8" }));
+  const sent = Object.fromEntries(tools.map((t) => [new URL(t.api_schema.url).pathname, t.api_schema.request_body_schema?.required ?? []]));
+  assert.deepEqual(sent, { "/agent/transfer": ["call_sid", "from", "why"], "/agent/callback": ["from", "when", "why"], "/agent/projects": [] });
+
+  // The model must not be able to pick whose call is moved or who is calling.
+  const transfer = tools[0].api_schema.request_body_schema.properties;
+  assert.equal(transfer.call_sid.dynamic_variable, "system__call_sid");
+  assert.equal(transfer.from.dynamic_variable, "system__caller_id");
+  for (const t of tools) assert.ok(agent.conversation_config.agent.prompt.prompt.includes(t.name));
 });
